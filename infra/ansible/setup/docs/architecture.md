@@ -1,5 +1,3 @@
-### 2. `docs/architecture.md`
-
 # Architecture & Directory Layout
 
 ## Tree Overview
@@ -40,11 +38,13 @@ ansible/
         └── templates/
             ├── index.html.j2
             └── playground.conf.j2
-
-
 ```
 
-```text
+## Inventory Pattern (`hosts.yml`)
+
+Each environment (`staging` and `production`) uses the same host hierarchy while pulling SSH connection settings and defaults from environment variables (such as `.env.local` via `Makefile`):
+
+```yaml
 ---
 # One controller (your laptop or the "control" container) runs playbooks against all hosts here.
 all:
@@ -65,5 +65,4 @@ all:
             web02:
               ansible_host: "{{ lookup('env', 'WEB02_SSH_HOST') | default('127.0.0.1', true) }}"
               ansible_port: "{{ lookup('env', 'WEB02_SSH_PORT') | default('2222', true) }}"
-
 ```
