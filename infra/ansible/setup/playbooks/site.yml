@@ -1,0 +1,6 @@
+---
+- name: Apply server baseline
+  hosts: managed
+  gather_facts: true
+  roles:
+    - common
