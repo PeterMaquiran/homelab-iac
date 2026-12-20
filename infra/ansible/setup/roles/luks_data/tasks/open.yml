@@ -1,4 +1,3 @@
-# infra/ansible/roles/luks_data/tasks/open.yml
 ---
 - name: Require the LUKS passphrase
   ansible.builtin.assert:

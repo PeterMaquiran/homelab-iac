@@ -1,0 +1,45 @@
+---
+- name: Manage LUKS encrypted data volume
+  hosts: managed
+  gather_facts: true
+  become: true
+  vars:
+    luks_action: ""
+    luks_data_confirm_provision: false
+  pre_tasks:
+    - name: Validate requested LUKS action
+      ansible.builtin.assert:
+        that: luks_action in ['provision', 'open', 'mount', 'unlock', 'lock']
+        fail_msg: >-
+          Set luks_action to one of: provision, open, mount, unlock, lock.
+
+    - name: Require explicit confirmation for provisioning
+      ansible.builtin.assert:
+        that: luks_data_confirm_provision | bool
+        fail_msg: >-
+          Refusing to provision without -e luks_data_confirm_provision=true.
+      when: luks_action == 'provision'
+  tasks:
+    - name: Run provision workflow
+      ansible.builtin.include_role:
+        name: luks_data
+        tasks_from: provision.yml
+      when: luks_action == 'provision'
+
+    - name: Open LUKS container
+      ansible.builtin.include_role:
+        name: luks_data
+        tasks_from: open.yml
+      when: luks_action in ['open', 'unlock']
+
+    - name: Mount LUKS filesystem
+      ansible.builtin.include_role:
+        name: luks_data
+        tasks_from: mount.yml
+      when: luks_action in ['mount', 'unlock']
+
+    - name: Lock LUKS container
+      ansible.builtin.include_role:
+        name: luks_data
+        tasks_from: lock.yml
+      when: luks_action == 'lock'

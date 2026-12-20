@@ -23,3 +23,5 @@ luks_data_dirs:
   - { name: backups, owner: "root", group: "root", mode: "0750" }
 
 # luks_data_passphrase is asked by the playbooks (vars_prompt). Never store it in plain text.
+
+luks_data_passphrase: "{{ lookup('env', 'LUKS_DATA_PASSPHRASE') }}"
