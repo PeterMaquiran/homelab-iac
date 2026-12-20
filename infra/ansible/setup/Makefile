@@ -31,7 +31,7 @@ smoke: ## Run connectivity smoke check for ENV
 
 apply: ## Apply baseline playbook to ENV
 	$(call require_sock)
-	ansible-playbook -i $(INVENTORY) playbooks/site.yml
+	ansible-playbook -i $(INVENTORY) playbooks/site.yml $(if $(LIMIT),--limit "$(LIMIT)",) $(BECOME_FLAGS)
 
 prod-check: ## Dry-run diff against production
 	$(call require_sock)
