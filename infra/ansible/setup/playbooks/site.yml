@@ -5,5 +5,6 @@
   become: true
   roles:
     - wifi
-    #- common
-    #- docker
+    - ssh_keys
+    - common
+    - docker
