@@ -1,0 +1,14 @@
+---
+- name: Manage Docker networks and firewall chains
+  hosts: all
+  become: true
+  gather_facts: true
+
+  vars:
+    docker_networks_action: "{{ networks_action | default('up') }}"
+
+  roles:
+    - role: docker_networks
+      when: docker_networks is defined and (docker_networks | length > 0)
+      tags:
+        - networks

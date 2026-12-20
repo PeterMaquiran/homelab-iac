@@ -1,0 +1,6 @@
+---
+docker_networks_dir: /srv/infra/network
+docker_networks_script: "{{ docker_networks_dir }}/manage.sh"
+docker_networks_config: "{{ docker_networks_dir }}/networks.yml"
+docker_networks_action: up # caps | up | down | status | firewall-sync | firewall-down | verify
+docker_networks: []

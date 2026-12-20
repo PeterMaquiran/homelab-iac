@@ -1,0 +1,2 @@
+inventories/*/host_vars/web01.yml
+!inventories/*/host_vars/*.example.yml

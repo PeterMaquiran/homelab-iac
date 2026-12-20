@@ -1,0 +1,37 @@
+---
+docker_networks:
+  - name: edge_net
+    driver: bridge
+    subnet: 172.28.0.0/24
+    ip_range: 172.28.0.128/25
+    gateway: 172.28.0.1
+    internal: false
+    egress: allow
+    ingress: allowlist
+    ingress_tcp_ports:
+      - 80
+      - 443
+    ingress_allow_cidrs:
+      - 0.0.0.0/0
+
+  - name: app_net
+    driver: bridge
+    subnet: 172.28.1.0/24
+    gateway: 172.28.1.1
+    internal: false
+    egress: allowlist
+    allow_dns: true
+    allow_tcp_ports:
+      - 443
+    allow_cidrs:
+      - 1.1.1.1/32
+      - 9.9.9.9/32
+    ingress: block
+
+  - name: db_net
+    driver: bridge
+    subnet: 172.28.2.0/24
+    gateway: 172.28.2.1
+    internal: true
+    egress: block
+    ingress: block

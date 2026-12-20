@@ -1,0 +1,51 @@
+---
+- name: Ensure network management directory exists
+  ansible.builtin.file:
+    path: "{{ docker_networks_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install network manager script
+  ansible.builtin.copy:
+    src: network.sh
+    dest: "{{ docker_networks_script }}"
+    owner: root
+    group: root
+    mode: "0755"
+  register: docker_networks_script_copy
+
+- name: Render networks.yml from inventory variables
+  ansible.builtin.template:
+    src: networks.yml.j2
+    dest: "{{ docker_networks_config }}"
+    owner: root
+    group: root
+    mode: "0644"
+  when: docker_networks | length > 0
+  register: docker_networks_config_render
+
+- name: Run docker network action ({{ docker_networks_action }})
+  ansible.builtin.command:
+    cmd: "{{ docker_networks_script }} {{ docker_networks_action }} {{ docker_networks_config }}"
+  register: docker_networks_result
+  changed_when: >-
+    '[created]' in docker_networks_result.stdout or
+    '[removed]' in docker_networks_result.stdout or
+    docker_networks_action in ['firewall-sync', 'firewall-down']
+  when:
+    - not ansible_check_mode
+    - docker_networks | length > 0 or docker_networks_action in ['caps', 'verify', 'status', 'firewall-down']
+
+- name: Show docker network output
+  ansible.builtin.debug:
+    msg:
+      stdout: "{{ docker_networks_result.stdout_lines | default([]) }}"
+      stderr: "{{ docker_networks_result.stderr_lines | default([]) }}"
+    verbosity: 0
+  when:
+    - docker_networks_result is defined
+    - (docker_networks_result.stdout_lines | default([]) | length > 0) or
+      (docker_networks_result.stderr_lines | default([]) | length > 0)
+  

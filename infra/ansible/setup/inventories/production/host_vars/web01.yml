@@ -1,4 +1,0 @@
-# In your playbook or group_vars/maianga.yml
-wifi_networks:
-  - ssid: "{{ lookup('env', 'WIFI_HOME_SSID') }}"
-    password: "{{ lookup('env', 'WIFI_HOME_PASS') }}"
