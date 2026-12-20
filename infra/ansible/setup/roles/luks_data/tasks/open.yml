@@ -1,0 +1,22 @@
+# infra/ansible/roles/luks_data/tasks/open.yml
+---
+- name: Require the LUKS passphrase
+  ansible.builtin.assert:
+    that: luks_data_passphrase is defined and luks_data_passphrase | length > 0
+    fail_msg: luks_data_passphrase is empty
+  no_log: true
+
+- name: Check whether the container is already open
+  ansible.builtin.stat:
+    path: "/dev/mapper/{{ luks_data_name }}"
+  register: luks_data_mapper
+
+- name: Open the LUKS container
+  ansible.builtin.command: >-
+    cryptsetup open --type luks2 --key-file=-
+    {{ luks_data_device }} {{ luks_data_name }}
+  args:
+    stdin: "{{ luks_data_passphrase }}"
+    stdin_add_newline: false
+  when: not luks_data_mapper.stat.exists
+  no_log: true

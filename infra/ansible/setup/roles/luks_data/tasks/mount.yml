@@ -1,0 +1,39 @@
+# infra/ansible/roles/luks_data/tasks/mount.yml
+---
+- name: Check whether it is already mounted
+  ansible.builtin.command: mountpoint -q {{ luks_data_mountpoint }}
+  register: luks_data_mounted
+  changed_when: false
+  failed_when: false
+
+- name: Ensure the mountpoint exists (while unmounted)
+  ansible.builtin.file:
+    path: "{{ luks_data_mountpoint }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when: luks_data_mounted.rc != 0
+
+- name: Make the empty mountpoint immutable while locked
+  ansible.builtin.file:
+    path: "{{ luks_data_mountpoint }}"
+    attributes: "+i"
+  when:
+    - luks_data_mounted.rc != 0
+    - luks_data_protect_mountpoint | bool
+
+- name: Mount (no fstab entry, so boot never hangs)
+  ansible.posix.mount:
+    path: "{{ luks_data_mountpoint }}"
+    src: "/dev/mapper/{{ luks_data_name }}"
+    fstype: "{{ luks_data_fstype }}"
+    opts: "{{ luks_data_mount_opts }}"
+    state: ephemeral
+
+- name: Create the marker file that `make up` checks
+  ansible.builtin.copy:
+    dest: "{{ luks_data_mountpoint }}/{{ luks_data_marker }}"
+    content: ""
+    force: false
+    mode: "0644"

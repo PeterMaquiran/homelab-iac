@@ -1,0 +1,77 @@
+# infra/ansible/roles/luks_data/tasks/provision.yml
+---
+# Never reformats existing data.
+- name: Install cryptsetup and ext4 tools
+  ansible.builtin.package:
+    name: [cryptsetup, e2fsprogs]
+    state: present
+
+- name: Ensure the parent directory exists
+  ansible.builtin.file:
+    path: "{{ luks_data_image | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Allocate the image file (only if missing; never resized or truncated)
+  ansible.builtin.command: fallocate -l {{ luks_data_size }} {{ luks_data_image }}
+  args:
+    creates: "{{ luks_data_image }}"
+
+- name: Restrict the image file to root
+  ansible.builtin.file:
+    path: "{{ luks_data_image }}"
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Check whether the device is already LUKS
+  ansible.builtin.command: cryptsetup isLuks {{ luks_data_device }}
+  register: luks_data_isluks
+  changed_when: false
+  failed_when: luks_data_isluks.rc not in [0, 1]
+
+- name: Look for existing signatures on a non-LUKS device
+  ansible.builtin.command: blkid -p {{ luks_data_device }}
+  register: luks_data_blkid
+  changed_when: false
+  failed_when: false
+  when: luks_data_isluks.rc != 0
+
+- name: Refuse to format a device that already holds data
+  ansible.builtin.assert:
+    that: luks_data_blkid.rc == 2
+    fail_msg: "{{ luks_data_device }} is not LUKS but already has a signature; refusing luksFormat."
+  when: luks_data_isluks.rc != 0
+
+- name: Create the LUKS2 container (first run only)
+  ansible.builtin.command: >-
+    cryptsetup luksFormat --type luks2 --batch-mode --key-file=-
+    {{ luks_data_device }}
+  args:
+    stdin: "{{ luks_data_passphrase }}"
+    stdin_add_newline: false
+  when: luks_data_isluks.rc != 0
+  no_log: true
+
+- ansible.builtin.import_tasks: open.yml
+
+- name: Create the filesystem (never reformats an existing one)
+  community.general.filesystem:
+    dev: "/dev/mapper/{{ luks_data_name }}"
+    fstype: "{{ luks_data_fstype }}"
+    opts: "-L {{ luks_data_name }}"
+
+- ansible.builtin.import_tasks: mount.yml
+
+- name: Create per-service data directories
+  ansible.builtin.file:
+    path: "{{ luks_data_mountpoint }}/{{ item.name }}"
+    state: directory
+    owner: "{{ item.owner }}"
+    group: "{{ item.group }}"
+    mode: "{{ item.mode }}"
+  loop: "{{ luks_data_dirs }}"
+  loop_control:
+    label: "{{ item.name }}"

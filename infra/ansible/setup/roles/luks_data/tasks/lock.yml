@@ -1,0 +1,15 @@
+# infra/ansible/roles/luks_data/tasks/lock.yml
+---
+- name: Unmount
+  ansible.posix.mount:
+    path: "{{ luks_data_mountpoint }}"
+    state: unmounted
+
+- name: Check whether the container is open
+  ansible.builtin.stat:
+    path: "/dev/mapper/{{ luks_data_name }}"
+  register: luks_data_mapper
+
+- name: Close the LUKS container
+  ansible.builtin.command: cryptsetup close {{ luks_data_name }}
+  when: luks_data_mapper.stat.exists

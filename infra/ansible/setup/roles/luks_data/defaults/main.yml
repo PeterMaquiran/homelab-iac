@@ -1,0 +1,25 @@
+---
+# Backing store: an image file on the root disk (no LVM or spare disk needed).
+luks_data_image: /srv/infra/data.img
+luks_data_size: 3G
+luks_data_device: "{{ luks_data_image }}"
+
+# LUKS / filesystem
+luks_data_name: infra_data
+luks_data_fstype: ext4
+luks_data_mount_opts: defaults,nosuid,nodev
+
+# Mount
+luks_data_mountpoint: /srv/infra/data
+luks_data_marker: .mounted
+# Immutable empty mountpoint while locked, so Docker can't create dirs on the root disk.
+luks_data_protect_mountpoint: true
+
+# Per-service dirs. Set owner/group to the UID/GID each container runs as.
+luks_data_dirs:
+  - { name: gitea,   owner: "1000", group: "1000", mode: "0750" }
+  - { name: komodo,  owner: "root", group: "root", mode: "0750" }
+  - { name: vault,   owner: "100",  group: "1000", mode: "0750" }
+  - { name: backups, owner: "root", group: "root", mode: "0750" }
+
+# luks_data_passphrase is asked by the playbooks (vars_prompt). Never store it in plain text.

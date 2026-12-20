@@ -4,7 +4,21 @@
   gather_facts: true
   become: true
   roles:
-    - wifi
+    - role: wifi
+      when: wifi_enabled | default(false) | bool
     - ssh_keys
     - common
     - docker
+
+- name: Provision encrypted LUKS data volume
+  hosts: managed
+  gather_facts: true
+  become: true
+  vars:
+    luks_data_provision: false
+  tasks:
+    - name: Run LUKS provision workflow
+      ansible.builtin.include_role:
+        name: luks_data
+        tasks_from: provision.yml
+      when: luks_data_provision | bool
