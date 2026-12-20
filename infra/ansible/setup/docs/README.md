@@ -1,6 +1,6 @@
 # Ansible Baseline Documentation
 
-This scaffolds a roles-based Ansible baseline with separate `staging` and `production` inventories and environment-driven host definitions.
+Roles-based Ansible baseline for provisioning, hardening, and managing encrypted LUKS2 storage across Ubuntu Server nodes, with separate `staging` and `production` inventories and explicit, fail-fast host definitions.
 
 ## Quick Links
 
@@ -9,7 +9,8 @@ This scaffolds a roles-based Ansible baseline with separate `staging` and `produ
 
 ## Bootstrapping the Repo
 
-Run the idempotent scaffolding script from the parent folder (or pass a target path):
+Initialize your local environment file and install required Ansible collections before running playbooks:
 
 ```sh
-./init-ansible-layout.sh ./ansible
+make env-init
+ansible-galaxy collection install -r collections/requirements.yml
