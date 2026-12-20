@@ -4,8 +4,7 @@
   gather_facts: true
   become: true
   roles:
-    - role: wifi
-      when: wifi_enabled | default(false) | bool
+    - wifi
     - ssh_keys
     - common
     - docker
