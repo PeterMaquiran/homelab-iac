@@ -2,6 +2,8 @@
 - name: Apply server baseline
   hosts: managed
   gather_facts: true
+  become: true
   roles:
-    - common
-    - docker
+    - wifi
+    #- common
+    #- docker

@@ -1,0 +1,5 @@
+# roles/wifi/defaults/main.yml
+---
+host_base_packages:
+  - rfkill
+  - wpasupplicant

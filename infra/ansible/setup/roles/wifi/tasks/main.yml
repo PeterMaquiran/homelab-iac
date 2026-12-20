@@ -1,0 +1,76 @@
+---
+- name: Install base host dependencies (Debian/Ubuntu)
+  become: true
+  ansible.builtin.apt:
+    name: "{{ host_base_packages }}"
+    state: present
+    update_cache: true
+
+- name: Discover wireless interface from gathered facts
+  ansible.builtin.set_fact:
+    wifi_interface: "{{ ansible_facts.get('interfaces', []) | select('match', '^wl') | first | default('') }}"
+
+- name: Ensure Wi-Fi is not blocked
+  become: true
+  ansible.builtin.command: rfkill unblock wifi
+  changed_when: false
+
+- name: Fallback discovery via sysfs if no wl* interface was in facts
+  ansible.builtin.shell: |
+    set -euo pipefail
+    for dev in /sys/class/net/*; do
+      [ -d "$dev/wireless" ] && basename "$dev" && exit 0
+    done
+    exit 0
+  args:
+    executable: /bin/bash
+  register: sysfs_wifi
+  changed_when: false
+  when: wifi_interface == ""
+
+- name: Set wifi_interface from sysfs fallback
+  ansible.builtin.set_fact:
+    wifi_interface: "{{ sysfs_wifi.stdout | trim }}"
+  when:
+    - wifi_interface == ""
+    - (sysfs_wifi.stdout | default('') | trim) != ""
+
+- name: Stop safely if no wireless hardware or Wi-Fi config is provided
+  ansible.builtin.assert:
+    that:
+      - (wifi_interface | default('')) != ""
+      - (wifi_networks | default([])) | length > 0
+    fail_msg: "Missing wifi_interface ('{{ wifi_interface | default('') }}') or wifi_networks on {{ inventory_hostname }}."
+
+- name: Ensure wpasupplicant is installed
+  become: true
+  ansible.builtin.apt:
+    name: wpasupplicant
+    state: present
+    update_cache: true
+
+- name: Ensure Wi-Fi is not blocked
+  ansible.builtin.command: rfkill unblock wifi
+  changed_when: false
+
+- name: Generate Netplan configuration with multiple access points
+  ansible.builtin.copy:
+    dest: /etc/netplan/60-wifi.yaml
+    owner: root
+    group: root
+    mode: "0600"
+    content: |
+      network:
+        version: 2
+        renderer: networkd
+        wifis:
+          {{ wifi_interface }}:
+            dhcp4: true
+            optional: true
+            access-points:
+      {% for net in wifi_networks %}
+              "{{ net.ssid }}":
+                password: "{{ net.password }}"
+      {% endfor %}
+  no_log: true
+  notify: Apply Netplan
