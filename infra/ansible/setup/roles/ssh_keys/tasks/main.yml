@@ -1,23 +1,23 @@
 ---
 - name: Check git is installed
-  ansible.builtin.command:
+  ansible.builtin.shell:
     cmd: command -v git
   changed_when: false
 
 - name: Ensure .ssh directory exists
   ansible.builtin.file:
-    path: "{{ github_ssh_home | default('/home/' + github_ssh_user) }}/.ssh"
+    path: "{{ github_ssh_home | default('/home/' ~ github_ssh_user) }}/.ssh"
     state: directory
-    owner: "{{ github_ssh_user | default('stelvia') }}"
-    group: "{{ github_ssh_user | default('stelvia') }}"
+    owner: "{{ github_ssh_user }}"
+    group: "{{ github_ssh_user }}"
     mode: "0700"
 
 - name: Generate Ed25519 key for GitHub
   community.crypto.openssh_keypair:
-    path: "{{ github_ssh_home | default('/home/' + github_ssh_user) }}/.ssh/{{ github_ssh_key_name | default('id_ed25519_github_pull') }}"
+    path: "{{ github_ssh_home | default('/home/' ~ github_ssh_user) }}/.ssh/{{ github_ssh_key_name }}"
     type: ed25519
-    owner: "{{ github_ssh_user | default('stelvia') }}"
-    group: "{{ github_ssh_user | default('stelvia') }}"
+    owner: "{{ github_ssh_user }}"
+    group: "{{ github_ssh_user }}"
     mode: "0600"
     force: false
   register: github_ssh_key
@@ -28,9 +28,9 @@
 
 - name: Add github.com SSH host entry
   ansible.builtin.blockinfile:
-    path: "{{ github_ssh_home | default('/home/' + github_ssh_user) }}/.ssh/config"
-    owner: "{{ github_ssh_user | default('stelvia') }}"
-    group: "{{ github_ssh_user | default('stelvia') }}"
+    path: "{{ github_ssh_home | default('/home/' ~ github_ssh_user) }}/.ssh/config"
+    owner: "{{ github_ssh_user }}"
+    group: "{{ github_ssh_user }}"
     mode: "0600"
     create: true
     marker: "# {mark} ANSIBLE MANAGED BLOCK github.com"
@@ -38,12 +38,12 @@
       Host github.com
         HostName github.com
         User git
-        IdentityFile {{ github_ssh_home | default('/home/' + github_ssh_user) }}/.ssh/{{ github_ssh_key_name | default('id_ed25519_github_pull') }}
+        IdentityFile {{ github_ssh_home | default('/home/' ~ github_ssh_user) }}/.ssh/{{ github_ssh_key_name }}
         IdentitiesOnly yes
 
 - name: Trust github.com SSH host key in known_hosts
   ansible.builtin.known_hosts:
-    path: "{{ github_ssh_home | default('/home/' + github_ssh_user) }}/.ssh/known_hosts"
+    path: "{{ github_ssh_home | default('/home/' ~ github_ssh_user) }}/.ssh/known_hosts"
     name: github.com
     key: "{{ lookup('pipe', 'ssh-keyscan -t ed25519 github.com 2>/dev/null') }}"
     state: present

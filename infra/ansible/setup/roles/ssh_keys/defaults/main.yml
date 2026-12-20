@@ -1,0 +1,5 @@
+---
+github_ssh_home: "/home/{{ ansible_user }}"
+github_ssh_user: "{{ ansible_user }}"
+github_ssh_key_name: id_ed25519_github_pull
+github_ssh_pin_known_hosts: false
