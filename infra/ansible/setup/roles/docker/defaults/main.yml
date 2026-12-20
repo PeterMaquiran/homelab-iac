@@ -1,0 +1,12 @@
+host_base_packages:
+  - ca-certificates
+  - curl
+  - gnupg
+  - python3-debian
+
+docker_bip: "172.20.0.1/24"
+docker_address_pools:
+  - base: "172.21.0.0/16"
+    size: 24
+docker_log_max_size: "10m"
+docker_log_max_file: "3"

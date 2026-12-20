@@ -1,0 +1,101 @@
+---
+- name: Install base host dependencies (Debian/Ubuntu)
+  become: true
+  ansible.builtin.apt:
+    name: "{{ host_base_packages }}"
+    state: present
+    update_cache: true
+  when: ansible_facts["os_family"] == "Debian"
+
+- name: Ensure /etc/apt/keyrings exists
+  become: true
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: "0755"
+  when: ansible_facts["os_family"] == "Debian"
+
+- name: Download Docker official GPG key
+  become: true
+  ansible.builtin.get_url:
+    url: "https://download.docker.com/linux/{{ ansible_facts['distribution'] | lower }}/gpg"
+    dest: /etc/apt/keyrings/docker.asc
+    mode: "0644"
+  when: ansible_facts["os_family"] == "Debian"
+
+- name: Remove legacy docker.list if present
+  become: true
+  ansible.builtin.file:
+    path: /etc/apt/sources.list.d/docker.list
+    state: absent
+  when: ansible_facts["os_family"] == "Debian"
+
+- name: Ensure python3-debian is installed for DEB822 check mode
+  become: true
+  ansible.builtin.apt:
+    name: python3-debian
+    state: present
+  when: ansible_facts["os_family"] == "Debian"
+
+- name: Add Docker APT repository (DEB822)
+  become: true
+  ansible.builtin.deb822_repository:
+    name: docker
+    types: deb
+    uris:
+      - "https://download.docker.com/linux/{{ ansible_facts['distribution'] | lower }}"
+    suites:
+      - "{{ ansible_facts['distribution_release'] }}"
+    components:
+      - stable
+    signed_by: /etc/apt/keyrings/docker.asc
+    install_python_debian: true
+    state: present
+  when: ansible_facts["os_family"] == "Debian"
+
+- name: Install Docker Engine and Compose plugin
+  become: true
+  ansible.builtin.apt:
+    name:
+      - docker-ce
+      - docker-ce-cli
+      - containerd.io
+      - docker-buildx-plugin
+      - docker-compose-plugin
+    state: present
+    update_cache: true
+  when: ansible_facts["os_family"] == "Debian"
+
+- name: Ensure /etc/docker directory exists
+  become: true
+  ansible.builtin.file:
+    path: /etc/docker
+    state: directory
+    mode: "0755"
+
+- name: Configure Docker daemon with predictable bridge and address pools
+  become: true
+  ansible.builtin.copy:
+    dest: /etc/docker/daemon.json
+    mode: "0644"
+    content: |
+      {{
+        {
+          "bip": docker_bip,
+          "default-address-pools": docker_address_pools,
+          "log-driver": "json-file",
+          "log-opts": {
+            "max-size": docker_log_max_size,
+            "max-file": docker_log_max_file
+          },
+          "live-restore": true
+        } | to_nice_json
+      }}
+  notify: Restart docker
+
+- name: Ensure Docker service is enabled and started
+  become: true
+  ansible.builtin.systemd:
+    name: docker
+    enabled: true
+    state: started
