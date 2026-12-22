@@ -1,0 +1,106 @@
+name: vault
+
+x-vault: &vault
+  image: ${VAULT_IMAGE:-hashicorp/vault:1.18}
+  restart: unless-stopped
+
+x-tmpfs: &tmpfs
+  driver: local
+  driver_opts:
+    type: tmpfs
+    device: tmpfs
+    o: "size=4m,mode=0755,nosuid,nodev,noexec"
+
+services:
+  vault:
+    <<: *vault
+    container_name: vault
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -eu
+        test -s /run/vault-seal/token || {
+          echo "ERROR: missing /run/vault-seal/token. Run: make seal-token" >&2
+          exit 1
+        }
+        VAULT_TOKEN="$(tr -d '[:space:]' < /run/vault-seal/token)"
+        export VAULT_TOKEN
+
+        /vault/scripts/render-config.sh
+        exec vault server -config=/vault/runtime/vault.hcl
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      VAULT_ADDR: https://127.0.0.1:8200
+      VAULT_CACERT: /vault/certs/ca.crt
+      KMS_ADDR: ${KMS_ADDR:-https://vault-kms:8200}
+      KMS_MOUNT_PATH: ${KMS_MOUNT_PATH:-transit}
+      KMS_KEY_NAME: ${KMS_KEY_NAME:-autounseal}
+      VAULT_API_ADDR: ${VAULT_API_ADDR:-https://172.55.0.10:8200}
+      #VAULT_CLUSTER_ADDR: ${VAULT_CLUSTER_ADDR:-https://172.55.0.10:8201}
+      VAULT_LOG_LEVEL: ${VAULT_LOG_LEVEL:-info}
+    #ports:
+    #  - "127.0.0.1:8200"
+    volumes:
+      - ./certs/agent.crt:/vault/certs/agent.crt:ro
+      - ./policies:/policies:ro
+      - ./config/vault.hcl.tmpl:/vault/config/vault.hcl.tmpl:ro
+      - ./scripts:/vault/scripts:ro
+      - ./certs/kms-ca.crt:/vault/certs/kms-ca.crt:ro
+      - ./certs/ca.crt:/vault/certs/ca.crt:ro
+      - ./certs/server.crt:/vault/certs/server.crt:ro
+      - ./certs/server.key:/vault/certs/server.key:ro
+      - ./certs/vault-kms-client.crt:/vault/certs/kms-client.crt:ro
+      - ./certs/vault-kms-client.key:/vault/certs/kms-client.key:ro
+      - vault_data:/vault/data
+      - vault_runtime:/vault/runtime
+      - vault_seal_token:/run/vault-seal
+    networks:
+      default:
+      vault:
+      kms_net:
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          VAULT_ADDR=https://127.0.0.1:8200
+          VAULT_CACERT=/vault/certs/ca.crt
+          vault status >/dev/null 2>&1; rc=$$?; [ $$rc -eq 0 ] || [ $$rc -eq 2 ]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  vault-agent:
+    <<: *vault
+    container_name: vault-agent
+    entrypoint: ["vault"]
+    command: ["agent", "-config=/etc/vault/agent.hcl"]
+    depends_on:
+      vault:
+        condition: service_healthy
+    environment:
+      VAULT_ADDR: https://vault:8200
+      VAULT_CACERT: /certs/ca.crt
+    volumes:
+      - ./config/agent-shared.hcl:/etc/vault/agent.hcl:ro
+      - ./certs/ca.crt:/certs/ca.crt:ro
+      - ./certs/agent.crt:/certs/agent.crt:ro
+      - ./certs/agent.key:/certs/agent.key:ro
+      - vault_agent_tmpfs:/run/vault-agent
+    networks:
+      - vault
+      - default
+
+volumes:
+  vault_data:
+  vault_runtime:
+  vault_seal_token:
+    external: true
+  vault_agent_tmpfs: { <<: *tmpfs, name: agent_tmpfs }
+
+networks:
+  vault:
+  kms_net:
+    external: true
+    name: kms_kms_net

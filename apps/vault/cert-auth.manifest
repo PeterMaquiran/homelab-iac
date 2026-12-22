@@ -1,0 +1,8 @@
+# role_name    Role in Vault (auth/cert/certs/<role_name>).
+#              Must match `name` in config/agent-shared.hcl
+# file         Cert file names: certs/<file>.crt and .key
+# common_name  CN inside the cert, checked against allowed_common_names
+# policy       Vault policy, from policies/<policy>.hcl
+
+# role_name     file         common_name      policy
+shared-agent    agent        vault-agent      shared-agent

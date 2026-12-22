@@ -1,0 +1,44 @@
+name: kms
+
+x-vault: &vault
+  image: ${VAULT_IMAGE:-hashicorp/vault:1.18}
+  restart: unless-stopped
+
+services:
+  vault-kms:
+    <<: *vault
+    container_name: vault-kms
+    command: ["server", "-config=/kms/kms.hcl"]
+    environment:
+      VAULT_ADDR: https://127.0.0.1:8200
+      VAULT_CACERT: /certs/ca.crt
+      VAULT_CLIENT_CERT: /certs/kms-admin.crt
+      VAULT_CLIENT_KEY: /certs/kms-admin.key
+      VAULT_LOG_LEVEL: ${VAULT_LOG_LEVEL:-info}
+    ports:
+      - "${KMS_BIND_IP:-127.0.0.1}:${KMS_PORT:-8200}:8200"
+    volumes:
+      - ./config/kms.hcl:/kms/kms.hcl:ro
+      - ./certs/ca.crt:/certs/ca.crt:ro
+      - ./certs/kms.crt:/certs/kms.crt:ro
+      - ./certs/kms.key:/certs/kms.key:ro
+      - ./certs/kms-admin.crt:/certs/kms-admin.crt:ro
+      - ./certs/kms-admin.key:/certs/kms-admin.key:ro
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          VAULT_ADDR=https://127.0.0.1:8200
+          VAULT_CACERT=/certs/ca.crt
+          VAULT_CLIENT_CERT=/certs/kms-admin.crt
+          VAULT_CLIENT_KEY=/certs/kms-admin.key
+          vault status >/dev/null 2>&1; rc=$$?; [ $$rc -eq 0 ] || [ $$rc -eq 2 ]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    networks:
+      - kms_net
+
+networks:
+  kms_net:
+    driver: bridge

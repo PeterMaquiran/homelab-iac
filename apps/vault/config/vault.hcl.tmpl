@@ -1,0 +1,25 @@
+ui = true
+disable_mlock = true
+
+storage "file" {
+  path = "/vault/data"
+}
+
+listener "tcp" {
+  address       = "0.0.0.0:8200"
+  tls_cert_file = "/vault/certs/server.crt"
+  tls_key_file  = "/vault/certs/server.key"
+}
+
+seal "transit" {
+  address         = "__KMS_ADDR__"
+  mount_path      = "__KMS_MOUNT_PATH__"
+  key_name        = "__KMS_KEY_NAME__"
+  tls_ca_cert     = "/vault/certs/kms-ca.crt"
+  tls_client_cert = "/vault/certs/kms-client.crt"
+  tls_client_key  = "/vault/certs/kms-client.key"
+  disable_renewal = false
+}
+
+api_addr     = "__VAULT_API_ADDR__"
+cluster_addr = "__VAULT_CLUSTER_ADDR__"
