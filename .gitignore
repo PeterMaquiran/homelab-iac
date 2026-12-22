@@ -3,3 +3,4 @@ tree_dump.txt
 .env.local
 *.key
 certs/*.pem
+*/**/.DS_Store
