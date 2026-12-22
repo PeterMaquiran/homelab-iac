@@ -30,4 +30,5 @@ init: ## one-time vault initialization
 purge: ## remove vault containers and volumes (DESTRUCTIVE)
 	docker compose down -v
 	@rm -rf certs
+	@rm -rf _vault_data
 

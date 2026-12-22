@@ -13,3 +13,4 @@ vault-prepare:
 purge:
 	@$(MAKE) -C apps/kms purge
 	@$(MAKE) -C apps/vault purge
+

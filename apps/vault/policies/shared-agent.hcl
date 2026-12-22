@@ -1,1 +1,3 @@
-# shared agent cert — add path "secret/data/<app>" when that app's template is in agent-shared.hcl
+path "secret/data/<app>" {
+  capabilities = ["read"]
+}

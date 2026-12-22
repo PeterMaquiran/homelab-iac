@@ -29,7 +29,7 @@ services:
         /vault/scripts/render-config.sh
         exec vault server -config=/vault/runtime/vault.hcl
     env_file:
-      - path: .env
+      - path: .env.local
         required: false
     environment:
       VAULT_ADDR: https://127.0.0.1:8200
@@ -53,8 +53,7 @@ services:
       - ./certs/server.key:/vault/certs/server.key:ro
       - ./certs/vault-kms-client.crt:/vault/certs/kms-client.crt:ro
       - ./certs/vault-kms-client.key:/vault/certs/kms-client.key:ro
-      - vault_data:/vault/data
-      - vault_runtime:/vault/runtime
+      - ${VAULT_DATA:-./_vault_data}:/vault/file
       - vault_seal_token:/run/vault-seal
     networks:
       default:
@@ -93,7 +92,6 @@ services:
       - default
 
 volumes:
-  vault_data:
   vault_runtime:
   vault_seal_token:
     external: true

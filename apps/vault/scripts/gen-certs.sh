@@ -22,7 +22,7 @@ mkdir -p "$OUT"
 cd "$OUT"
 
 # Remove accidental directories Docker creates when a bind-mounted cert file was missing.
-for path in ca.crt ca.key server.crt server.key kms-client.crt kms-client.key kms-ca.crt; do
+for path in ca.crt ca.key server.crt server.key agent.crt agent.key kms-client.crt kms-client.key kms-ca.crt; do
   if [[ -d "$path" ]]; then
     echo "Removing accidental directory at $OUT/$path"
     rmdir "$path" 2>/dev/null || rm -rf "$path"
@@ -69,6 +69,18 @@ parse_manifest() {
   '
 }
 
+resolve_agent_row() {
+  local col1=$1 col2=$2 col3=$3 col4=${4:-}
+  auth="$col1"
+  if [[ -n "$col4" ]]; then
+    file="$col2"
+    cn="$col3"
+  else
+    file="agent"
+    cn="$col2"
+  fi
+}
+
 SERVER_EXT="basicConstraints=CA:FALSE
 keyUsage=digitalSignature,keyEncipherment
 extendedKeyUsage=serverAuth
@@ -85,15 +97,17 @@ echo "==> Vault server certificate"
 issue server vault ca "$SERVER_EXT"
 
 echo "==> Agent client certificates (cert-auth.manifest)"
-while read -r auth file cn _policy; do
-  [[ -z "${auth:-}" || -z "${file:-}" || -z "${cn:-}" ]] && continue
+while read -r col1 col2 col3 col4 _rest; do
+  [[ -z "${col1:-}" || -z "${col2:-}" || -z "${col3:-}" ]] && continue
+  resolve_agent_row "$col1" "$col2" "$col3" "${col4:-}"
   echo "    $file (CN=$cn, auth=$auth)"
   issue "$file" "$cn" ca "$CLIENT_EXT"
 done < <(parse_manifest)
 
 chmod 600 ca.key server.key
-while read -r auth file _cn _policy; do
-  [[ -z "${auth:-}" || -z "${file:-}" ]] && continue
+while read -r col1 col2 col3 col4 _rest; do
+  [[ -z "${col1:-}" || -z "${col2:-}" || -z "${col3:-}" ]] && continue
+  resolve_agent_row "$col1" "$col2" "$col3" "${col4:-}"
   [[ -f "$file.key" ]] && chmod 600 "$file.key"
 done < <(parse_manifest)
 chmod 644 ./*.crt
@@ -102,8 +116,9 @@ rm -f ./*.srl
 echo
 echo "==> Verifying chains"
 openssl verify -CAfile ca.crt server.crt
-while read -r auth file _cn _policy; do
-  [[ -z "${auth:-}" || -z "${file:-}" ]] && continue
+while read -r col1 col2 col3 col4 _rest; do
+  [[ -z "${col1:-}" || -z "${col2:-}" || -z "${col3:-}" ]] && continue
+  resolve_agent_row "$col1" "$col2" "$col3" "${col4:-}"
   openssl verify -CAfile ca.crt "$file.crt"
 done < <(parse_manifest)
 
