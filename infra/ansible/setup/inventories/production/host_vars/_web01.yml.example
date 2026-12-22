@@ -1,37 +1,19 @@
----
+wifi_networks:
+  - ssid: "{{ lookup('env', 'WIFI_HOME_SSID') }}"
+    password: "{{ lookup('env', 'WIFI_HOME_PASS') }}"
+
+
 docker_networks:
-  - name: edge_net
+  - name: vault_net
     driver: bridge
-    subnet: 172.28.0.0/24
-    ip_range: 172.28.0.128/25
-    gateway: 172.28.0.1
-    internal: false
-    egress: allow
-    ingress: allowlist
-    ingress_tcp_ports:
-      - 80
-      - 443
-    ingress_allow_cidrs:
-      - 0.0.0.0/0
-
-  - name: app_net
-    driver: bridge
-    subnet: 172.28.1.0/24
-    gateway: 172.28.1.1
-    internal: false
-    egress: allowlist
-    allow_dns: true
-    allow_tcp_ports:
-      - 443
-    allow_cidrs:
-      - 1.1.1.1/32
-      - 9.9.9.9/32
-    ingress: block
-
-  - name: db_net
-    driver: bridge
-    subnet: 172.28.2.0/24
-    gateway: 172.28.2.1
-    internal: true
+    subnet: 172.30.0.0/24
+    gateway: 172.30.0.1
+    ip_range: 172.30.0.16/28
     egress: block
-    ingress: block
+    ingress: allowlist
+    ingress_allow_dns: false
+    ingress_tcp_ports:
+      - 8200
+    ingress_allow_cidrs:
+      - 172.31.0.0/24   # nginx_net reverse proxy
+      - 172.32.0.0/24   # wireguard_net admin access
