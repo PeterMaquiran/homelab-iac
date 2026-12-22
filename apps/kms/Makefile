@@ -75,6 +75,7 @@ down:
 purge: ## DESTROYS KMS data, keys, runtime dirs, and certs
 	@$(COMPOSE) down -v
 	@rm -rf certs runtime
+	@rm -rf certs _vault_data
 
 logs:
 	@$(COMPOSE) logs -f --tail=100

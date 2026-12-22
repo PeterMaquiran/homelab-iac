@@ -1,0 +1,60 @@
+---
+- name: Generate KMS certs
+  ansible.builtin.command: make certs
+  args:
+    chdir: "{{ kms_dir }}"
+
+- name: Start vault-kms
+  ansible.builtin.command: "{{ kms_compose }} up -d"
+  args:
+    chdir: "{{ kms_dir }}"
+
+- name: Wait for KMS API (0=unsealed, 2=sealed)
+  ansible.builtin.command: docker exec vault-kms vault status
+  environment: "{{ kms_mtls_env }}"
+  register: kms_api
+  until: kms_api.rc in [0, 2]
+  failed_when: kms_api.rc not in [0, 2]
+  retries: 30
+  delay: 2
+  changed_when: false
+
+- name: Initialize KMS, unseal, enable transit, and revoke root
+  ansible.builtin.expect:
+    command: bash scripts/init-kms.sh
+    chdir: "{{ kms_dir }}"
+    timeout: 120
+    responses:
+      "Enable KMS auto-unseal": "Y"
+      "Press ENTER to clear": ""
+      "Revoke the KMS root token": "Y"
+  register: kms_init
+  no_log: true
+
+- name: Extract transit seal token into fact for downstream stages
+  ansible.builtin.set_fact:
+    kms_seal_token: "{{ (kms_init.stdout | regex_findall('/kms-token/token[)]: (hvs\\.[A-Za-z0-9_-]+)') | first) | default('') }}"
+  no_log: true
+
+- name: Verify KMS transit encrypt/decrypt roundtrip
+  ansible.builtin.shell: |
+    set -euo pipefail
+    ct=$(docker exec \
+      -e VAULT_ADDR=https://127.0.0.1:8200 \
+      -e VAULT_CACERT=/certs/ca.crt \
+      -e VAULT_CLIENT_CERT=/certs/kms-admin.crt \
+      -e VAULT_CLIENT_KEY=/certs/kms-admin.key \
+      -e VAULT_TOKEN="{{ kms_seal_token }}" \
+      vault-kms vault write -field=ciphertext transit/encrypt/autounseal plaintext=aGVhbHRoeQ==)
+    pt=$(docker exec \
+      -e VAULT_ADDR=https://127.0.0.1:8200 \
+      -e VAULT_CACERT=/certs/ca.crt \
+      -e VAULT_CLIENT_CERT=/certs/kms-admin.crt \
+      -e VAULT_CLIENT_KEY=/certs/kms-admin.key \
+      -e VAULT_TOKEN="{{ kms_seal_token }}" \
+      vault-kms vault write -field=plaintext transit/decrypt/autounseal ciphertext="$ct")
+    test "$pt" = "aGVhbHRoeQ=="
+  args:
+    executable: /bin/bash
+  changed_when: false
+  no_log: true

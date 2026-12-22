@@ -1,0 +1,46 @@
+---
+- name: Inspect vault-agent container health and state
+  ansible.builtin.command: >-
+    docker inspect --format '{{ '{{' }}.State.Status{{ '}}' }} {{ '{{' }}if .State.Health{{ '}}' }}{{ '{{' }}.State.Health.Status{{ '}}' }}{{ '{{' }}else{{ '}}' }}none{{ '{{' }}end{{ '}}' }}' vault-agent
+  register: agent_state
+  changed_when: false
+
+- name: Assert vault-agent is running (and healthy if healthcheck is defined)
+  ansible.builtin.assert:
+    that:
+      - (agent_state.stdout | trim).split()[0] == 'running'
+      - (agent_state.stdout | trim).split()[1] in ['healthy', 'none']
+    fail_msg: "vault-agent unhealthy or stopped: {{ agent_state.stdout }}"
+
+- name: Verify vault-agent sink token exists inside tmpfs
+  ansible.builtin.command: docker exec vault-agent test -s /run/vault-agent/token
+  changed_when: false
+
+- name: Verify vault-agent cert auth can log in to Vault
+  ansible.builtin.shell: |
+    set -euo pipefail
+    err_file=$(mktemp)
+    trap 'rm -f "$err_file"' EXIT
+
+    if ! token=$(docker exec \
+      -e VAULT_ADDR=https://vault:8200 \
+      -e VAULT_CACERT=/certs/ca.crt \
+      vault-agent vault write -field=token \
+      -client-cert=/certs/agent.crt \
+      -client-key=/certs/agent.key \
+      auth/cert/login name=shared-agent 2>"$err_file"); then
+      echo "auth/cert/login failed: $(cat "$err_file")" >&2
+      exit 1
+    fi
+
+    test -n "$token"
+
+    docker exec \
+      -e VAULT_ADDR=https://vault:8200 \
+      -e VAULT_CACERT=/certs/ca.crt \
+      -e VAULT_TOKEN="$token" \
+      vault-agent vault token lookup >/dev/null
+  args:
+    executable: /bin/bash
+  changed_when: false
+  no_log: true

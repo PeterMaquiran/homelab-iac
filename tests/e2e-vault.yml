@@ -1,0 +1,67 @@
+---
+# End-to-end throwaway test: KMS -> seal_token -> Vault -> vault-agent health & auth.
+- name: E2E KMS + Vault + Vault Agent verification
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    repo_root: "{{ playbook_dir }}/.."
+    kms_dir: "{{ repo_root }}/apps/kms"
+    vault_dir: "{{ repo_root }}/apps/vault"
+    kms_compose: docker compose --env-file .env.example
+    vault_compose: docker compose
+    kms_mtls_env:
+      VAULT_ADDR: "https://127.0.0.1:8200"
+      VAULT_CACERT: "/certs/ca.crt"
+      VAULT_CLIENT_CERT: "/certs/kms-admin.crt"
+      VAULT_CLIENT_KEY: "/certs/kms-admin.key"
+    vault_tls_env:
+      VAULT_ADDR: "https://127.0.0.1:8200"
+      VAULT_CACERT: "/vault/certs/ca.crt"
+
+  tasks:
+    - name: Guard against existing vault-kms or vault containers
+      ansible.builtin.command: >-
+        docker ps -a --filter name=^(vault-kms|vault|vault-agent)$ --format '{{ '{{' }}.Names{{ '}}' }}'
+      register: existing_containers
+      changed_when: false
+
+    - name: Refuse to run if KMS or Vault already exists
+      ansible.builtin.assert:
+        that: existing_containers.stdout | trim == ""
+        fail_msg: "Existing KMS/Vault containers detected. Refusing to run destructive E2E test."
+
+    - name: Run KMS, Vault, and Vault Agent E2E flow
+      block:
+        # --- Phase 1: KMS (mirrors apps/kms/tests/kms.yml + extracts seal_token) ---
+        - name: Include KMS setup and transit verification tasks
+          ansible.builtin.include_tasks: tasks/kms_stage.yml
+
+        - name: Assert seal_token fact was captured from KMS stage
+          ansible.builtin.assert:
+            that:
+              - kms_seal_token is defined
+              - kms_seal_token is match('^hvs\.[A-Za-z0-9_-]+$')
+            fail_msg: "Failed to capture transit seal_token from KMS stage."
+          no_log: true
+
+        # --- Phase 2: Vault (receives kms_seal_token via play/host facts) ---
+        - name: Include Vault setup, init, and cert-auth verification tasks
+          ansible.builtin.include_tasks: tasks/vault_stage.yml
+
+        # --- Phase 3: Vault Agent health, auth, and render check ---
+        - name: Include Vault Agent verification tasks
+          ansible.builtin.include_tasks: tasks/agent_stage.yml
+
+      always:
+        - name: Tear down Vault stack and volumes
+          ansible.builtin.command: "{{ vault_compose }} down -v --remove-orphans"
+          args:
+            chdir: "{{ vault_dir }}"
+          failed_when: false
+
+        - name: Tear down KMS stack and volumes
+          ansible.builtin.command: "{{ kms_compose }} down -v --remove-orphans"
+          args:
+            chdir: "{{ kms_dir }}"
+          failed_when: false

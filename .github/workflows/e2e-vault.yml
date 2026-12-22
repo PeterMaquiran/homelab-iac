@@ -1,0 +1,47 @@
+name: E2E Vault & KMS
+
+on:
+  pull_request:
+    paths:
+      - "Makefile"
+      - "tests/**"
+      - "apps/kms/**"
+      - "apps/vault/**"
+      - ".github/workflows/e2e-vault.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: e2e-vault-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e-vault:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Ansible, expect, and OpenSSL
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ansible expect python3-pexpect openssl
+
+      - name: Verify Docker and Compose availability
+        run: |
+          docker version
+          docker compose version
+
+      - name: Run E2E KMS, Vault, and Vault Agent test
+        env:
+          ANSIBLE_FORCE_COLOR: "0"
+          ANSIBLE_STDOUT_CALLBACK: yaml
+        run: make test-e2e
+
+      - name: Cleanup leftover containers, networks, and volumes
+        if: always()
+        run: |
+          docker rm -f vault-agent vault vault-kms 2>/dev/null || true
+          docker volume rm -f vault_seal_token 2>/dev/null || true
+          docker network rm kms_kms_net 2>/dev/null || true

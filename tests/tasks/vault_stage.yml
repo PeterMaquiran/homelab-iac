@@ -1,0 +1,77 @@
+---
+- name: Generate Vault certs
+  ansible.builtin.command: make certs
+  args:
+    chdir: "{{ vault_dir }}"
+
+- name: Sync KMS CA and mTLS client certs into Vault
+  ansible.builtin.command: make sync-vault-certs
+  args:
+    chdir: "{{ kms_dir }}"
+
+- name: Ensure external vault_seal_token volume exists
+  ansible.builtin.command: docker volume create vault_seal_token
+  changed_when: false
+
+- name: Write kms_seal_token fact into vault_seal_token volume
+  ansible.builtin.shell: |
+    set -euo pipefail
+    printf '%s\n' "$SEAL_TOKEN" | docker run --rm -i \
+      -v vault_seal_token:/run/vault-seal \
+      hashicorp/vault:1.18 sh -c '
+        set -eu
+        mkdir -p /run/vault-seal
+        chmod 0700 /run/vault-seal
+        cat > /run/vault-seal/token
+        chmod 0600 /run/vault-seal/token
+      '
+  args:
+    executable: /bin/bash
+  environment:
+    SEAL_TOKEN: "{{ kms_seal_token }}"
+  changed_when: true
+  no_log: true
+
+- name: Start Vault and Vault Agent stack
+  ansible.builtin.command: "{{ vault_compose }} up -d --force-recreate"
+  args:
+    chdir: "{{ vault_dir }}"
+
+- name: Wait for Vault API
+  ansible.builtin.command: docker exec vault vault status
+  environment: "{{ vault_tls_env }}"
+  register: vault_api
+  until: vault_api.rc in [0, 2]
+  failed_when: vault_api.rc not in [0, 2]
+  retries: 30
+  delay: 2
+  changed_when: false
+
+- name: Initialize Vault with transit auto-unseal and revoke root
+  ansible.builtin.expect:
+    command: bash scripts/init-vault.sh
+    chdir: "{{ vault_dir }}"
+    timeout: 120
+    responses:
+      "Press ENTER once saved": ""
+      "Revoke the root token now": "Y"
+      "Press ENTER to clear the screen": ""
+  register: vault_init
+  no_log: true
+
+- name: Capture seeder token fact if needed later
+  ansible.builtin.set_fact:
+    vault_seeder_token: "{{ (vault_init.stdout | regex_findall('Seeder token \\(24h\\): (hvs\\.[A-Za-z0-9_-]+)') | first) | default('') }}"
+  no_log: true
+
+- name: Confirm Vault is initialized and unsealed
+  ansible.builtin.command: docker exec vault vault status -format=json
+  environment: "{{ vault_tls_env }}"
+  register: vault_status
+  changed_when: false
+
+- name: Assert Vault unsealed state
+  ansible.builtin.assert:
+    that:
+      - (vault_status.stdout | from_json).initialized
+      - not (vault_status.stdout | from_json).sealed
