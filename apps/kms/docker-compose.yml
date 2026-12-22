@@ -9,6 +9,9 @@ services:
     <<: *vault
     container_name: vault-kms
     command: ["server", "-config=/kms/kms.hcl"]
+    env_file:
+      - path: .env.local
+        required: false
     environment:
       VAULT_ADDR: https://127.0.0.1:8200
       VAULT_CACERT: /certs/ca.crt
@@ -24,6 +27,7 @@ services:
       - ./certs/kms.key:/certs/kms.key:ro
       - ./certs/kms-admin.crt:/certs/kms-admin.crt:ro
       - ./certs/kms-admin.key:/certs/kms-admin.key:ro
+      - ${VAULT_DATA:-./_vault_data}:/vault/file
     healthcheck:
       test:
         - CMD-SHELL

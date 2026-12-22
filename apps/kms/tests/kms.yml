@@ -1,0 +1,99 @@
+---
+# Throwaway KMS: start, init, check health, destroy.
+# The unseal keys are discarded, so this refuses to touch an existing vault-kms.
+- name: Test vault-kms
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    root: "{{ playbook_dir }}/.."
+    compose: docker compose
+
+  tasks:
+    - name: Look for an existing vault-kms container
+      ansible.builtin.command: docker ps -a --filter name=^vault-kms$ --format {% raw %}'{{.Names}}'{% endraw %}
+      register: existing
+      changed_when: false
+
+    - name: Refuse to run against an existing KMS
+      ansible.builtin.assert:
+        that: existing.stdout == ""
+        fail_msg: vault-kms already exists. The test would destroy it, so nothing was done.
+
+    - name: Run test
+      block:
+        - name: Generate certs (skipped if present)
+          ansible.builtin.command: make certs
+          args:
+            chdir: "{{ root }}"
+
+        - name: Start KMS
+          ansible.builtin.command: "{{ compose }} up -d"
+          args:
+            chdir: "{{ root }}"
+
+        - name: Wait for the API (exit 2 = sealed, which is fine here)
+          ansible.builtin.command: docker exec vault-kms vault status
+          register: api
+          until: api.rc in [0, 2]
+          retries: 30
+          delay: 2
+          failed_when: api.rc not in [0, 2]
+          changed_when: false
+
+        - name: Run init, unseal and transit setup
+          ansible.builtin.expect:
+            command: bash scripts/init-kms.sh
+            chdir: "{{ root }}"
+            timeout: 120
+            responses:
+              "Enable KMS auto-unseal": "Y"
+              "Press ENTER to clear": ""
+              "Revoke the KMS root token": "Y"
+          register: init
+          no_log: true # output contains unseal keys and root token
+
+        - name: Read the transit token from the init output
+          ansible.builtin.set_fact:
+            seal_token: "{{ init.stdout | regex_findall('/kms-token/token[)]: (hvs[.][A-Za-z0-9_-]+)') | first }}"
+          no_log: true
+
+        - name: Get status
+          ansible.builtin.command: docker exec vault-kms vault status -format=json
+          register: status
+          changed_when: false
+
+        - name: Check initialized and unsealed
+          ansible.builtin.assert:
+            that:
+              - (status.stdout | from_json).initialized
+              - not (status.stdout | from_json).sealed
+
+        - name: Encrypt with the transit token
+          ansible.builtin.command: >-
+            docker exec -e VAULT_TOKEN vault-kms
+            vault write -field=ciphertext transit/encrypt/autounseal plaintext=aGVhbHRoeQ==
+          environment:
+            VAULT_TOKEN: "{{ seal_token }}"
+          register: enc
+          changed_when: false
+
+        - name: Decrypt it again
+          ansible.builtin.command: >-
+            docker exec -e VAULT_TOKEN vault-kms
+            vault write -field=plaintext transit/decrypt/autounseal ciphertext={{ enc.stdout }}
+          environment:
+            VAULT_TOKEN: "{{ seal_token }}"
+          register: dec
+          changed_when: false
+
+        - name: KMS is healthy
+          ansible.builtin.assert:
+            that: dec.stdout == "aGVhbHRoeQ=="
+            success_msg: KMS is initialized, unsealed and transit works.
+
+      always:
+        - name: Destroy the test KMS
+          ansible.builtin.command: "{{ compose }} down -v"
+          args:
+            chdir: "{{ root }}"

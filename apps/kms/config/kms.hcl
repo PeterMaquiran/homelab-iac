@@ -3,7 +3,7 @@ disable_mlock = true
 api_addr      = "https://vault-kms:8200"
 
 storage "file" {
-  path = "/vault/data"
+  path = "/vault/file"
 }
 
 listener "tcp" {

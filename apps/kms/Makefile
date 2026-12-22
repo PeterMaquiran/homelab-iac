@@ -6,10 +6,13 @@ CERTS_DIR ?= ./certs
 P12_OUT ?= $(CERTS_DIR)/kms-admin.p12
 P12_NAME ?= vault-kms-admin
 
-.PHONY: help certs p12 sync-vault-certs up init down purge logs status seal-token
+.PHONY: help certs p12 sync-vault-certs up init down purge logs status seal-token test
 
 help:
 	@echo "KMS: certs | p12 | sync-vault-certs | up | init | seal-token | down | purge | logs | status"
+
+test: ## throwaway KMS: init + health check + destroy
+	@ansible-playbook tests/kms.yml
 
 certs: ## generate CA, server, and mTLS client certs
 	@mkdir -p $(CERTS_DIR) ./runtime/token
