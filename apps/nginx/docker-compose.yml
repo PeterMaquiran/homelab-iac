@@ -1,0 +1,36 @@
+name: nginx
+
+services:
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: nginx
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:443:443"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./certs:/etc/nginx/ssl:ro
+    networks:
+      wireguard:
+        ipv4_address: "${NGINX_WG_IP:-172.32.0.20}"
+      nginx:
+      gitea:
+      vault:
+      komodo:
+
+networks:
+  wireguard:
+    external: true
+    name: wireguard_net
+  nginx:
+    external: true
+    name: nginx_net
+  vault:
+    external: true
+    name: vault_net
+  gitea:
+    external: true
+    name: gitea_net
+  komodo:
+    external: true
+    name: komodo_net

@@ -4,7 +4,6 @@ COMPOSE := docker compose
 .PHONY: up down purge
 
 up:
-	@$(ROOT)/scripts/app-require-render.sh komodo
 	docker volume create komodo_mongo_data >/dev/null
 	docker volume create komodo_mongo_config >/dev/null
 	docker volume create komodo_keys >/dev/null

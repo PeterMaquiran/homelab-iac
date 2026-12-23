@@ -6,7 +6,7 @@ Docker fleet UI (Core + Mongo + local Periphery) on **`vault_net`** (`KOMODO_IP`
 
 | What | Where |
 |------|--------|
-| All keys | `make seed` → `secret/komodo` → tmpfs **`vault_render_komodo`** → `/run/vault-env/.env` in each service |
+| All keys | `make seed` → `secret/komodo` → tmpfs **`render_komodo`** → `/run/vault-env/.env` in each service |
 
 `scripts/entrypoint-env.sh` sources that file at container start. **No copy to `data/` or host disk** — render lives in RAM (tmpfs) and is gone when the vault stack / volume is gone.
 

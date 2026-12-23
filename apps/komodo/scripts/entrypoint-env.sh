@@ -1,5 +1,5 @@
 #!/bin/sh
-# Source Vault Agent render from tmpfs (vault_render_komodo → /run/vault-env/.env). No host disk.
+# Source Vault Agent render from tmpfs (render_komodo → /run/vault-env/.env). No host disk.
 set -eu
 
 ENV_FILE=/run/vault-env/.env

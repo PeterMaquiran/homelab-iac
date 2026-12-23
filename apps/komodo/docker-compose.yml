@@ -1,4 +1,4 @@
-# Komodo on vault_net (KOMODO_IP). Secrets only in tmpfs vault_render_komodo → /run/vault-env/.env.
+# Komodo on komodo_net (KOMODO_IP). Secrets only in tmpfs render_komodo → /run/vault-env/.env.
 # HTTPS: https://komodo.test.lan via nginx (KOMODO_HOST in secret/komodo).
 
 name: komodo
@@ -22,18 +22,25 @@ services:
     volumes:
       - komodo_mongo_data:/data/db
       - komodo_mongo_config:/data/configdb
-      - vault_render_komodo:/run/vault-env:ro
+      - render_komodo:/run/vault-env:ro
       - ./scripts/entrypoint-env.sh:/entrypoint-env.sh:ro
-    komodo_net:
-      - vault
+    networks:
+      - komodo_net
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
 
-  core:
+  komodo-core:
     image: ghcr.io/moghtech/komodo-core:${COMPOSE_KOMODO_IMAGE_TAG:-2}
     container_name: komodo-core
     init: true
     restart: unless-stopped
     depends_on:
-      - mongo
+      mongo:
+        condition: service_healthy
     environment:
       VAULT_ENV_ROLE: core
       KOMODO_DATABASE_ADDRESS: mongo:27017
@@ -44,13 +51,13 @@ services:
     volumes:
       - komodo_keys:/config/keys
       - komodo_backups:/backups
-      - vault_render_komodo:/run/vault-env:ro
+      - render_komodo:/run/vault-env:ro
       - ./scripts/entrypoint-env.sh:/entrypoint-env.sh:ro
     networks:
       komodo_net:
         ipv4_address: "${KOMODO_IP:-172.34.0.21}"
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9120/"]
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9120/ >/dev/null || wget -qO- http://127.0.0.1:9120/ >/dev/null"]
       interval: 10s
       timeout: 5s
       retries: 30
@@ -62,7 +69,8 @@ services:
     init: true
     restart: unless-stopped
     depends_on:
-      - core
+      komodo-core:
+        condition: service_healthy
     environment:
       VAULT_ENV_ROLE: periphery
     entrypoint: ["/bin/sh", "/entrypoint-env.sh"]
@@ -73,10 +81,16 @@ services:
       - /proc:/proc
       - ./komodo:/etc/komodo
       - ../:/etc/komodo/repos
-      - vault_render_komodo:/run/vault-env:ro
+      - render_komodo:/run/vault-env:ro
       - ./scripts/entrypoint-env.sh:/entrypoint-env.sh:ro
     networks:
       - komodo_net
+    healthcheck:
+      test: ["CMD-SHELL", "pgrep -f periphery >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
 
 volumes:
   komodo_mongo_data:
@@ -91,11 +105,11 @@ volumes:
   komodo_backups:
     external: true
     name: komodo_backups
-  vault_render_komodo:
+  render_komodo:
     external: true
-    name: vault_render_komodo
+    name: render_komodo
 
 networks:
-  vault:
+  komodo_net:
     external: true
     name: komodo_net
