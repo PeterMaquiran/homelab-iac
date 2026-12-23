@@ -2,9 +2,8 @@
 set -euo pipefail
 
 CONTAINER_NAME="${NGINX_CONTAINER:-nginx}"
-CONF_FILE="${NGINX_CONF_FILE:-./nginx.conf}"
-CONTAINER_CONF="${NGINX_CONTAINER_CONF:-/etc/nginx/nginx.conf}"
-
+CONF_FILE="${NGINX_CONF_FILE:-./conf.d/default.conf}"
+CONTAINER_CONF="${NGINX_CONTAINER_CONF:-/etc/nginx/conf.d/default.conf}"
 
 require_running_container() {
   if ! docker inspect -f '{{.State.Running}}' "$CONTAINER_NAME" 2>/dev/null | grep -q '^true$'; then
@@ -30,7 +29,6 @@ main() {
   copy_conf_to_container
   test_nginx_config
   reload_nginx_service
-
   echo "reloaded '$CONTAINER_NAME' with $CONF_FILE"
 }
 

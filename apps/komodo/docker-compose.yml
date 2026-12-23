@@ -46,8 +46,6 @@ services:
       KOMODO_DATABASE_ADDRESS: mongo:27017
     entrypoint: ["/bin/sh", "/entrypoint-env.sh"]
     command: ["/usr/local/bin/entrypoint.sh", "core"]
-    ports:
-      - "127.0.0.1:9120:9120"
     volumes:
       - komodo_keys:/config/keys
       - komodo_backups:/backups
