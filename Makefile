@@ -1,3 +1,6 @@
+NET_SH  := ./infra/ansible/setup/roles/docker_networks/files/network.sh
+NET_CFG := ./infra/network/networks.yml
+
 .PHONY: vault-prepare
 
 # Example only
@@ -26,3 +29,12 @@ purge:
 
 test-e2e: ## throwaway E2E: KMS -> seal_token -> Vault -> vault-agent check -> destroy
 	@ansible-playbook tests/e2e-vault.yml
+# ------------------------------------------------------------------------------
+# Networking
+# ------------------------------------------------------------------------------
+network-up:
+	./infra/network/manage.sh up
+network-down:
+	./infra/network/manage.sh down
+network-status:
+	./infra/network/manage.sh status
