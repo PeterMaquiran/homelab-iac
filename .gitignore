@@ -8,3 +8,4 @@ certs/*.pem
 # Ignore all real host_vars files, but keep example templates
 **/host_vars/*.yml
 !**/host_vars/*.example.yml
+apps/*/.git

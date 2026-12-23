@@ -1,0 +1,22 @@
+---
+- name: Verify Vault Agent rendered .env in tmpfs volume
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    app: "{{ app | default('') }}"
+    vol: "render_{{ app }}"
+
+  tasks:
+    - name: Require app variable
+      ansible.builtin.assert:
+        that: app | length > 0
+        fail_msg: "Pass -e app=<name> (e.g. make check-render APP=gitea)"
+
+    - name: Check that volume exists
+      ansible.builtin.command: "docker volume inspect {{ vol }}"
+      changed_when: false
+
+    - name: Verify rendered .env is non-empty
+      ansible.builtin.command: "docker run --rm -v {{ vol }}:/r:ro alpine test -s /r/.env"
+      changed_when: false

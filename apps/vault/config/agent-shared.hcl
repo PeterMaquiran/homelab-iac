@@ -21,3 +21,9 @@ auto_auth {
     }
   }
 }
+
+template {
+  source      = "/etc/vault/templates/gitea.env.ctmpl"
+  destination = "/run/gitea/.env"
+  perms       = 0600
+}

@@ -1,3 +1,3 @@
-path "secret/data/<app>" {
+path "secret/data/gitea" {
   capabilities = ["read"]
 }

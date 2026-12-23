@@ -1,5 +1,5 @@
 ---
-# End-to-end throwaway test: KMS -> seal_token -> Vault -> vault-agent health & auth.
+# End-to-end throwaway test: KMS -> seal_token -> Vault -> vault-agent -> seed -> tmpfs render.
 - name: E2E KMS + Vault + Vault Agent verification
   hosts: localhost
   connection: local
@@ -31,7 +31,7 @@
         that: existing_containers.stdout | trim == ""
         fail_msg: "Existing KMS/Vault containers detected. Refusing to run destructive E2E test."
 
-    - name: Run KMS, Vault, and Vault Agent E2E flow
+    - name: Run KMS, Vault, Vault Agent, seed, and render E2E flow
       block:
         # --- Phase 1: KMS (mirrors apps/kms/tests/kms.yml + extracts seal_token) ---
         - name: Include KMS setup and transit verification tasks
@@ -53,15 +53,39 @@
         - name: Include Vault Agent verification tasks
           ansible.builtin.include_tasks: tasks/agent_stage.yml
 
+        # --- Phase 4: Seed apps & verify tmpfs rendering ---
+        - name: Assert seeder token was captured from Vault stage
+          ansible.builtin.assert:
+            that:
+              - vault_seeder_token is defined
+              - vault_seeder_token is match('^hvs\.[A-Za-z0-9_-]+$')
+            fail_msg: "Failed to capture vault_seeder_token from Vault stage."
+          no_log: true
+
+        - name: Seed Vault KV v2 from apps/ and refresh shared-agent
+          ansible.builtin.command:
+            cmd: ansible-playbook playbooks/seed-vault.yml
+            chdir: "{{ repo_root }}"
+          environment:
+            VAULT_TOKEN: "{{ vault_seeder_token }}"
+            FORCE: "1"
+          no_log: true
+
+        - name: Verify Vault Agent rendered gitea .env in tmpfs
+          ansible.builtin.command:
+            cmd: ansible-playbook playbooks/check-render.yml -e app=gitea -e volume_prefix=render_
+            chdir: "{{ repo_root }}"
+          changed_when: false
+
       always:
         - name: Tear down Vault stack and volumes
-          ansible.builtin.command: "{{ vault_compose }} down -v --remove-orphans"
+          ansible.builtin.command: "make purge"
           args:
             chdir: "{{ vault_dir }}"
           failed_when: false
 
         - name: Tear down KMS stack and volumes
-          ansible.builtin.command: "{{ kms_compose }} down -v --remove-orphans"
+          ansible.builtin.command: "make purge"
           args:
             chdir: "{{ kms_dir }}"
           failed_when: false

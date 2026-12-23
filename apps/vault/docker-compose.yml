@@ -83,10 +83,12 @@ services:
       VAULT_CACERT: /certs/ca.crt
     volumes:
       - ./config/agent-shared.hcl:/etc/vault/agent.hcl:ro
+      - ./config/templates:/etc/vault/templates:ro
       - ./certs/ca.crt:/certs/ca.crt:ro
       - ./certs/agent.crt:/certs/agent.crt:ro
       - ./certs/agent.key:/certs/agent.key:ro
       - vault_agent_tmpfs:/run/vault-agent
+      - render_gitea:/run/gitea
     networks:
       - vault
       - default
@@ -96,6 +98,7 @@ volumes:
   vault_seal_token:
     external: true
   vault_agent_tmpfs: { <<: *tmpfs, name: agent_tmpfs }
+  render_gitea: { <<: *tmpfs, name: render_gitea }
 
 networks:
   vault:

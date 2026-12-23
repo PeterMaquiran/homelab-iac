@@ -1,0 +1,61 @@
+---
+- name: Check if secret/{{ app_name }} already exists
+  ansible.builtin.command:
+    cmd: >
+      docker exec
+      -e VAULT_ADDR=https://127.0.0.1:8200
+      -e VAULT_CACERT=/vault/certs/ca.crt
+      -e VAULT_TOKEN={{ vault_token }}
+      {{ vault_container }} vault kv get -mount=secret {{ app_name }}
+  register: existing_secret
+  failed_when: false
+  changed_when: false
+  no_log: true
+
+- name: Seed secret/{{ app_name }} from {{ seed_file | basename }}
+  when: force_seed or (existing_secret.rc != 0)
+  block:
+    - name: Read seed file lines
+      ansible.builtin.slurp:
+        src: "{{ seed_file }}"
+      register: raw_seed
+
+    - name: Parse and generate secret values
+      ansible.builtin.set_fact:
+        parsed_kv: >-
+          {%- set out = {} -%}
+          {%- for line in (raw_seed.content | b64decode).splitlines() -%}
+            {%- set trimmed = line | trim -%}
+            {%- if trimmed and not trimmed.startswith('#') and '=' in trimmed -%}
+              {%- set k = trimmed.split('=', 1)[0] | regex_replace('^export\\s+', '') -%}
+              {%- set raw_v = trimmed.split('=', 1)[1] | trim('"\'') -%}
+              {%- if raw_v.startswith('replace-with-password') or raw_v.startswith('replace-with-secret') -%}
+                {%- set val = lookup('password', '/dev/null chars=ascii_letters,digits length=32') -%}
+              {%- elif raw_v.startswith('replace-with-hex') -%}
+                {%- set val = lookup('community.general.random_string', length=64, base64=false) -%}
+              {%- elif raw_v.startswith('replace-with-uuid') -%}
+                {%- set val = lookup('ansible.builtin.uuid') -%}
+              {%- else -%}
+                {%- set val = raw_v -%}
+              {%- endif -%}
+              {%- set _ = out.update({k: val}) -%}
+            {%- endif -%}
+          {%- endfor -%}
+          {{ out }}
+      no_log: true
+
+    - name: Write KV v2 secret/{{ app_name }}
+      ansible.builtin.shell: |
+        set -euo pipefail
+        printf '%s' "$KV_JSON" | docker exec -i \
+          -e VAULT_ADDR="https://127.0.0.1:8200" \
+          -e VAULT_CACERT="/vault/certs/ca.crt" \
+          -e VAULT_TOKEN="$VAULT_TOKEN" \
+          "{{ vault_container }}" vault kv put -mount=secret "{{ app_name }}" - >/dev/null
+      args:
+        executable: /bin/bash
+      environment:
+        VAULT_TOKEN: "{{ vault_token }}"
+        KV_JSON: "{{ parsed_kv | to_json }}"
+      changed_when: true
+      no_log: true

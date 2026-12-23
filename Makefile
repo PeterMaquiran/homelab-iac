@@ -10,6 +10,16 @@ vault-prepare:
 	@$(MAKE) -C apps/vault up
 	@$(MAKE) -C apps/vault init
 
+seed: ## seed KV v2 from app/*/.env.seed (or .env.example fallback) via Ansible
+	@if [ -z "$$VAULT_TOKEN" ]; then \
+		[ ! -t 0 ] && { echo "VAULT_TOKEN is not set and no TTY is available." >&2; exit 1; }; \
+		read -rsp "Seeder token: " t; echo; \
+		[ -z "$$t" ] && { echo "Token cannot be empty." >&2; exit 1; }; \
+		VAULT_TOKEN="$$t" ansible-playbook playbooks/seed-vault.yml; \
+	else \
+		ansible-playbook playbooks/seed-vault.yml; \
+	fi
+
 purge:
 	@$(MAKE) -C apps/kms purge
 	@$(MAKE) -C apps/vault purge

@@ -1,0 +1,59 @@
+---
+- name: Seed Vault KV v2 from app seed files
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    repo_root: "{{ playbook_dir }}/.."
+    vault_addr: "{{ lookup('env', 'VAULT_ADDR') | default('https://127.0.0.1:8200', true) }}"
+    vault_cacert: "{{ repo_root }}/apps/vault/certs/ca.crt"
+    vault_token: "{{ lookup('env', 'VAULT_TOKEN') }}"
+    force_seed: "{{ (lookup('env', 'FORCE') | default('0', true)) | string in ['1', 'true', 'yes'] }}"
+    vault_container: "{{ lookup('env', 'VAULT_CONTAINER') | default('vault', true) }}"
+    agent_container: "{{ lookup('env', 'VAULT_AGENT_CONTAINER') | default('vault-agent', true) }}"
+
+  pre_tasks:
+    - name: Require VAULT_TOKEN
+      ansible.builtin.assert:
+        that: vault_token | length > 0
+        fail_msg: "VAULT_TOKEN is required."
+
+    - name: Discover app directories under apps/
+      ansible.builtin.find:
+        paths: "{{ repo_root }}/apps"
+        file_type: directory
+        depth: 1
+      register: app_dirs
+
+  tasks:
+    - name: Seed each app that has .env.seed (or .env.example)
+      ansible.builtin.include_tasks: tasks/seed_one_app.yml
+      loop: "{{ app_dirs.files | sort(attribute='path') }}"
+      loop_control:
+        loop_var: app_dir
+      vars:
+        app_name: "{{ app_dir.path | basename }}"
+        env_seed_path: "{{ app_dir.path }}/.env.seed"
+        env_example_path: "{{ app_dir.path }}/.env.example"
+        seed_file: "{{ env_seed_path if (env_seed_path is exists) else env_example_path }}"
+      when:
+        - app_name not in ['vault', 'kms']
+        - seed_file is exists
+
+    - name: Refresh shared-agent policy and restart agent if present
+      ansible.builtin.shell: |
+        set -euo pipefail
+        docker exec \
+          -e VAULT_ADDR="https://127.0.0.1:8200" \
+          -e VAULT_CACERT="/vault/certs/ca.crt" \
+          -e VAULT_TOKEN="$VAULT_TOKEN" \
+          "{{ vault_container }}" vault policy write shared-agent /policies/shared-agent.hcl
+        if docker ps --format '{{ '{{' }}.Names{{ '}}' }}' | grep -qx "{{ agent_container }}"; then
+          docker restart "{{ agent_container }}" >/dev/null
+        fi
+      args:
+        executable: /bin/bash
+      environment:
+        VAULT_TOKEN: "{{ vault_token }}"
+      changed_when: true
+      no_log: true
