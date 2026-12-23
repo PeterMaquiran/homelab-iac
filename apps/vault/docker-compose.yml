@@ -89,6 +89,7 @@ services:
       - ./certs/agent.key:/certs/agent.key:ro
       - vault_agent_tmpfs:/run/vault-agent
       - render_gitea:/run/gitea
+      - render_komodo:/run/komodo
     networks:
       - vault
       - default
@@ -99,6 +100,7 @@ volumes:
     external: true
   vault_agent_tmpfs: { <<: *tmpfs, name: agent_tmpfs }
   render_gitea: { <<: *tmpfs, name: render_gitea }
+  render_komodo: { <<: *tmpfs, name: render_komodo }
 
 networks:
   vault:

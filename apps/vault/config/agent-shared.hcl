@@ -27,3 +27,9 @@ template {
   destination = "/run/gitea/.env"
   perms       = 0600
 }
+
+template {
+  source      = "/etc/vault/templates/komodo.env.ctmpl"
+  destination = "/run/komodo/.env"
+  perms       = 0600
+}

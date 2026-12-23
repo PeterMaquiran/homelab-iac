@@ -1,0 +1,101 @@
+# Komodo on vault_net (KOMODO_IP). Secrets only in tmpfs vault_render_komodo → /run/vault-env/.env.
+# HTTPS: https://komodo.test.lan via nginx (KOMODO_HOST in secret/komodo).
+
+name: komodo
+
+services:
+  mongo:
+    image: mongo:8
+    container_name: komodo-mongo
+    restart: unless-stopped
+    labels:
+      komodo.skip: ""
+    environment:
+      VAULT_ENV_ROLE: mongo
+    entrypoint: ["/bin/sh", "/entrypoint-env.sh"]
+    command:
+      - docker-entrypoint.sh
+      - mongod
+      - --quiet
+      - --wiredTigerCacheSizeGB
+      - "0.25"
+    volumes:
+      - komodo_mongo_data:/data/db
+      - komodo_mongo_config:/data/configdb
+      - vault_render_komodo:/run/vault-env:ro
+      - ./scripts/entrypoint-env.sh:/entrypoint-env.sh:ro
+    komodo_net:
+      - vault
+
+  core:
+    image: ghcr.io/moghtech/komodo-core:${COMPOSE_KOMODO_IMAGE_TAG:-2}
+    container_name: komodo-core
+    init: true
+    restart: unless-stopped
+    depends_on:
+      - mongo
+    environment:
+      VAULT_ENV_ROLE: core
+      KOMODO_DATABASE_ADDRESS: mongo:27017
+    entrypoint: ["/bin/sh", "/entrypoint-env.sh"]
+    command: ["/usr/local/bin/entrypoint.sh", "core"]
+    ports:
+      - "127.0.0.1:9120:9120"
+    volumes:
+      - komodo_keys:/config/keys
+      - komodo_backups:/backups
+      - vault_render_komodo:/run/vault-env:ro
+      - ./scripts/entrypoint-env.sh:/entrypoint-env.sh:ro
+    networks:
+      komodo_net:
+        ipv4_address: "${KOMODO_IP:-172.34.0.21}"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9120/"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  periphery:
+    image: ghcr.io/moghtech/komodo-periphery:${COMPOSE_PERIPHERY_IMAGE_TAG:-2}
+    container_name: komodo-periphery
+    init: true
+    restart: unless-stopped
+    depends_on:
+      - core
+    environment:
+      VAULT_ENV_ROLE: periphery
+    entrypoint: ["/bin/sh", "/entrypoint-env.sh"]
+    command: ["/usr/local/bin/entrypoint.sh", "periphery"]
+    volumes:
+      - komodo_keys:/config/keys
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /proc:/proc
+      - ./komodo:/etc/komodo
+      - ../:/etc/komodo/repos
+      - vault_render_komodo:/run/vault-env:ro
+      - ./scripts/entrypoint-env.sh:/entrypoint-env.sh:ro
+    networks:
+      - komodo_net
+
+volumes:
+  komodo_mongo_data:
+    external: true
+    name: komodo_mongo_data
+  komodo_mongo_config:
+    external: true
+    name: komodo_mongo_config
+  komodo_keys:
+    external: true
+    name: komodo_keys
+  komodo_backups:
+    external: true
+    name: komodo_backups
+  vault_render_komodo:
+    external: true
+    name: vault_render_komodo
+
+networks:
+  vault:
+    external: true
+    name: komodo_net

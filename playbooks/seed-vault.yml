@@ -57,3 +57,28 @@
         VAULT_TOKEN: "{{ vault_token }}"
       changed_when: true
       no_log: true
+
+    - name: Check vault-agent logs for failed secret reads
+      ansible.builtin.shell: |
+        set -euo pipefail
+        if ! docker ps --format '{{ '{{' }}.Names{{ '}}' }}' | grep -qx "{{ agent_container }}"; then
+          exit 0
+        fi
+        docker logs "{{ agent_container }}" 2>&1 \
+          | awk '/Vault Agent started! Log data will stream in below:/ { buf=""; next } { buf = buf $0 "\n" } END { printf "%s", buf }' \
+          | grep -oE 'vault\.read\(secret/data/[^)]+\)' \
+          | sort -u \
+          || true
+      args:
+        executable: /bin/bash
+      register: agent_read_errors
+      changed_when: false
+      retries: 5
+      delay: 2
+      until: agent_read_errors.stdout | trim == ""
+      failed_when: false
+
+    - name: Fail on failed secret reads
+      ansible.builtin.fail:
+        msg: "permission denied: {{ agent_read_errors.stdout | replace('\n', ', ') }} (check shared-agent.hcl)"
+      when: agent_read_errors.stdout | trim != ""

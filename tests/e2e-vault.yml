@@ -69,7 +69,18 @@
           environment:
             VAULT_TOKEN: "{{ vault_seeder_token }}"
             FORCE: "1"
-          no_log: true
+          register: seed_run
+          failed_when: false
+
+        - name: Fail on seed error
+          ansible.builtin.fail:
+            msg: >-
+              {{
+                'permission denied: vault-agent could not read Vault secrets (check shared-agent.hcl).'
+                if ('permission denied' in (seed_run.stdout | lower))
+                else 'seed-vault.yml failed (rc=' ~ (seed_run.rc | string) ~ ').'
+              }}
+          when: seed_run.rc != 0
 
         - name: Verify Vault Agent rendered gitea .env in tmpfs
           ansible.builtin.command:
