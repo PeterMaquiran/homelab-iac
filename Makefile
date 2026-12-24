@@ -23,9 +23,27 @@ seed: ## seed KV v2 from app/*/.env.seed (or .env.example fallback) via Ansible
 		ansible-playbook playbooks/seed-vault.yml; \
 	fi
 
+
+up:
+	@$(MAKE) -C apps/kms up
+	@$(MAKE) -C apps/vault up
+	@$(MAKE) -C apps/gitea up
+	@$(MAKE) -C apps/komodo up
+	@$(MAKE) -C apps/nginx up
+
 purge:
 	@$(MAKE) -C apps/kms purge
 	@$(MAKE) -C apps/vault purge
+	@$(MAKE) -C apps/gitea purge
+	@$(MAKE) -C apps/komodo purge
+	@$(MAKE) -C apps/nginx purge
+
+down:
+	@$(MAKE) -C apps/kms down
+	@$(MAKE) -C apps/vault down
+	@$(MAKE) -C apps/gitea down
+	@$(MAKE) -C apps/komodo down
+	@$(MAKE) -C apps/nginx down
 
 test-e2e: ## throwaway E2E: KMS -> seal_token -> Vault -> vault-agent check -> destroy
 	@ansible-playbook tests/e2e-vault.yml
