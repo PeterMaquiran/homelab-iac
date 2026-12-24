@@ -1,5 +1,5 @@
 #!/bin/sh
-# Source Vault Agent render from tmpfs (render_komodo → /run/vault-env/.env). No host disk.
+# Source Vault Agent render from tmpfs (render_komodo -> /run/vault-env/.env). No host disk.
 set -eu
 
 ENV_FILE=/run/vault-env/.env
@@ -35,8 +35,13 @@ case "$role" in
       export MONGO_INITDB_ROOT_PASSWORD="$KOMODO_DATABASE_PASSWORD"
     fi
     ;;
-  core) ;;
-  periphery) strip_core_secrets ;;
+  core)
+    export KOMODO_DATABASE_ADDRESS="${KOMODO_DATABASE_ADDRESS:-mongo:27017}"
+    ;;
+  periphery)
+    strip_core_secrets
+    export PERIPHERY_CORE_ADDRESS="${PERIPHERY_CORE_ADDRESS:-ws://komodo-core:9120}"
+    ;;
   *)
     echo "komodo: unknown VAULT_ENV_ROLE=$role" >&2
     exit 1

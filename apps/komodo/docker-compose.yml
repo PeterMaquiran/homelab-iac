@@ -1,4 +1,4 @@
-# Komodo on komodo_net (KOMODO_IP). Secrets only in tmpfs render_komodo → /run/vault-env/.env.
+# Komodo on komodo_net (KOMODO_IP). Secrets only in tmpfs render_komodo -> /run/vault-env/.env.
 # HTTPS: https://komodo.test.lan via nginx (KOMODO_HOST in secret/komodo).
 
 name: komodo
@@ -67,7 +67,7 @@ services:
     init: true
     restart: unless-stopped
     depends_on:
-      komodo-core:
+      mongo:
         condition: service_healthy
     environment:
       VAULT_ENV_ROLE: periphery
@@ -89,7 +89,6 @@ services:
       timeout: 5s
       retries: 5
       start_period: 15s
-
 volumes:
   komodo_mongo_data:
     external: true
