@@ -9,3 +9,7 @@ certs/*.pem
 **/host_vars/*.yml
 !**/host_vars/*.example.yml
 apps/*/.git
+.DS_Store
+*.pem
+*.crt
+*.key
