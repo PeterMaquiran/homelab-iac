@@ -1,0 +1,27 @@
+---
+- name: List teams
+  ansible.builtin.uri:
+    url: "{{ gitea_url }}/api/v1/orgs/{{ org_team.0.name }}/teams"
+    user: "{{ gitea_admin_user }}"
+    password: "{{ gitea_admin_password }}"
+    force_basic_auth: true
+    validate_certs: "{{ gitea_validate_certs }}"
+  register: org_teams_lookup
+
+- name: Resolve team ID
+  ansible.builtin.set_fact:
+    target_team: "{{ org_teams_lookup.json | selectattr('name', 'equalto', org_team.1.name) | first }}"
+
+- name: Add team members
+  ansible.builtin.uri:
+    url: "{{ gitea_url }}/api/v1/teams/{{ target_team.id }}/members/{{ member_name }}"
+    method: PUT
+    user: "{{ gitea_admin_user }}"
+    password: "{{ gitea_admin_password }}"
+    force_basic_auth: true
+    validate_certs: "{{ gitea_validate_certs }}"
+    status_code: [204]
+  loop: "{{ org_team.1.members | default([]) }}"
+  loop_control:
+    loop_var: member_name
+  no_log: true

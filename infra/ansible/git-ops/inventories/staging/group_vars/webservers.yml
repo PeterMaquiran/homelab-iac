@@ -1,0 +1,9 @@
+---
+gitea_url: "https://gitea.test.lan"
+gitea_env_file: "/run/vault-env/.env"
+gitea_tokens_env_file: "/dev/shm/gitea-ansible/gitea_issued_tokens.env"
+gitea_source_base_dir: "/Users/ito/project/homelab-iac/apps"
+komodo_env_file: "/run/vault-komodo/.env"
+komodo_url: "https://komodo.test.lan"
+komodo_git_provider: "gitea:3000"
+komodo_webhook_base_url: "http://komodo-core:9120"

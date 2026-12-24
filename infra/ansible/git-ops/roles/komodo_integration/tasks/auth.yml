@@ -1,0 +1,72 @@
+---
+- name: Set secret logging mask
+  ansible.builtin.set_fact:
+    komodo_no_log: "{{ not (debug_secrets | bool) }}"
+
+- name: Read .env from Komodo volume
+  ansible.builtin.shell: |
+    set -euo pipefail
+    vol="{{ komodo_docker_volume | default(vault_docker_volume | default('render_komodo')) }}"
+    file="{{ komodo_env_filename | default(vault_env_filename | default('.env')) }}"
+    docker volume inspect "$vol" >/dev/null
+    docker run --rm -v "${vol}:/vol:ro" alpine:3.20 cat "/vol/${file}"
+  args:
+    executable: /bin/bash
+  delegate_to: "{{ komodo_vault_target_host | default(vault_target_host | default(omit)) }}"
+  become: "{{ komodo_vault_docker_become | default(vault_docker_become | default(false)) }}"
+  register: komodo_env_cmd
+  changed_when: false
+  failed_when: komodo_env_required | default(false) and komodo_env_cmd.rc != 0
+  no_log: true
+
+- name: Parse Komodo render file
+  ansible.builtin.set_fact:
+    komodo_render: >-
+      {{
+        dict(
+          (komodo_env_cmd.stdout | default('')).splitlines()
+          | map('trim')
+          | reject('equalto', '')
+          | reject('match', '^#')
+          | select('contains', '=')
+          | map('split', '=', 1)
+          | map('map', 'trim')
+          | map('map', 'regex_replace', '^"|"$', '')
+          | map('map', 'regex_replace', "^'|'$", '')
+        )
+      }}
+  no_log: "{{ komodo_no_log }}"
+
+- name: Resolve Komodo credentials
+  ansible.builtin.set_fact:
+    komodo_admin_username: "{{ komodo_render.KOMODO_INIT_ADMIN_USERNAME | default(lookup('env', 'KOMODO_INIT_ADMIN_USERNAME'), true) }}"
+    komodo_admin_password: "{{ komodo_render.KOMODO_INIT_ADMIN_PASSWORD | default(lookup('env', 'KOMODO_INIT_ADMIN_PASSWORD'), true) }}"
+  no_log: "{{ komodo_no_log }}"
+
+- name: Validate Komodo credentials
+  ansible.builtin.assert:
+    that:
+      - komodo_admin_username | length > 0
+      - komodo_admin_password | length > 0
+    fail_msg: "Missing Komodo admin credentials in {{ komodo_docker_volume | default('render_komodo') }}/{{ komodo_env_filename | default('.env') }} or environment."
+
+- name: Login to Komodo
+  ansible.builtin.uri:
+    url: "{{ komodo_url }}/auth/login"
+    method: POST
+    validate_certs: "{{ gitea_validate_certs }}"
+    body_format: json
+    body:
+      type: LoginLocalUser
+      params:
+        username: "{{ komodo_admin_username }}"
+        password: "{{ komodo_admin_password }}"
+  register: komodo_auth_res
+  check_mode: false
+  no_log: "{{ komodo_no_log }}"
+
+- name: Set Komodo auth headers
+  ansible.builtin.set_fact:
+    komodo_headers:
+      Authorization: "{{ komodo_auth_prefix }}{{ komodo_auth_res.json.data.jwt }}"
+  no_log: "{{ komodo_no_log }}"

@@ -1,0 +1,85 @@
+---
+- name: Check if organization exists
+  ansible.builtin.uri:
+    url: "{{ gitea_url }}/api/v1/orgs/{{ item.name }}"
+    user: "{{ gitea_admin_user }}"
+    password: "{{ gitea_admin_password }}"
+    force_basic_auth: true
+    validate_certs: "{{ gitea_validate_certs }}"
+    status_code: [200, 404]
+  register: org_lookup_res
+  check_mode: false
+  loop: "{{ gitea_organizations }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Create missing organizations
+  ansible.builtin.uri:
+    url: "{{ gitea_url }}/api/v1/orgs"
+    method: POST
+    user: "{{ gitea_admin_user }}"
+    password: "{{ gitea_admin_password }}"
+    force_basic_auth: true
+    validate_certs: "{{ gitea_validate_certs }}"
+    body_format: json
+    body:
+      username: "{{ item.item.name }}"
+      full_name: "{{ item.item.full_name | default(item.item.name) }}"
+      description: "{{ item.item.description | default('') }}"
+      visibility: "{{ item.item.visibility | default('private') }}"
+    status_code: [201]
+  changed_when: true
+  when: item.status == 404
+  loop: "{{ org_lookup_res.results }}"
+  loop_control:
+    label: "{{ item.item.name }}"
+  no_log: true
+
+- name: List existing teams
+  ansible.builtin.uri:
+    url: "{{ gitea_url }}/api/v1/orgs/{{ item.name }}/teams"
+    user: "{{ gitea_admin_user }}"
+    password: "{{ gitea_admin_password }}"
+    force_basic_auth: true
+    validate_certs: "{{ gitea_validate_certs }}"
+    status_code: [200, 404]
+  register: org_teams_res
+  check_mode: false
+  loop: "{{ gitea_organizations }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Create missing teams
+  ansible.builtin.uri:
+    url: "{{ gitea_url }}/api/v1/orgs/{{ item.0.name }}/teams"
+    method: POST
+    user: "{{ gitea_admin_user }}"
+    password: "{{ gitea_admin_password }}"
+    force_basic_auth: true
+    validate_certs: "{{ gitea_validate_certs }}"
+    body_format: json
+    body:
+      name: "{{ item.1.name }}"
+      description: "{{ item.1.description | default('') }}"
+      permission: "{{ item.1.permission | default('read') }}"
+      can_create_org_repo: "{{ item.1.can_create_org_repo | default(false) }}"
+      includes_all_repositories: "{{ item.1.includes_all_repositories | default(true) }}"
+      units: ["repo.code", "repo.issues", "repo.pulls"]
+    status_code: [201]
+  vars:
+    org_entry: "{{ org_teams_res.results | selectattr('item.name', 'equalto', item.0.name) | first }}"
+    existing_teams: "{{ org_entry.json | default([]) if org_entry.status == 200 else [] }}"
+  when: item.1.name not in (existing_teams | map(attribute='name') | list)
+  changed_when: true
+  loop: "{{ gitea_organizations | selectattr('teams', 'defined') | list | subelements('teams') }}"
+  loop_control:
+    label: "{{ item.0.name }}/{{ item.1.name }}"
+  no_log: true
+
+- name: Assign team members
+  ansible.builtin.include_tasks: team_members.yml
+  when: not ansible_check_mode
+  loop: "{{ gitea_organizations | selectattr('teams', 'defined') | list | subelements('teams') }}"
+  loop_control:
+    loop_var: org_team
+    label: "{{ org_team.0.name }}/{{ org_team.1.name }}"

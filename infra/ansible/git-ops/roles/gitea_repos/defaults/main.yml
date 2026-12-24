@@ -1,0 +1,4 @@
+---
+gitea_repos_auth_mode: "basic" # or "token"
+gitea_repos_push_content: true
+gitea_repos: []

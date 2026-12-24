@@ -1,0 +1,11 @@
+---
+- name: Authenticate with Komodo
+  ansible.builtin.include_tasks: auth.yml
+
+- name: Register git account and repositories
+  ansible.builtin.include_tasks: repos.yml
+  when: komodo_sync_repos | bool
+
+- name: Configure webhooks
+  ansible.builtin.include_tasks: webhooks.yml
+  when: komodo_configure_webhooks | bool

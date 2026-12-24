@@ -1,0 +1,11 @@
+# Managed by Ansible - non-sensitive metadata only.
+APP_NAME={{ item.key }}
+APP_ENV={{ item.value.env | default(lab_environment | default('production', true)) }}
+{% if (item.value.domain | default('')) | length > 0 %}
+PUBLIC_DOMAIN={{ item.value.domain | regex_replace('[\r\n]', '') }}
+{% endif %}
+{% for k, v in (item.value.extra | default({})) | dictsort %}
+{% if v | string | length > 0 %}
+{{ k | upper }}={{ v | string | regex_replace('[\r\n]', '') }}
+{% endif %}
+{% endfor %}

@@ -1,0 +1,8 @@
+---
+gitea_organizations: []
+gitea_users: []
+gitea_tokens: []
+rotate_server_token: false
+gitea_identity_tokens_only: false
+# Inventory vars override this
+vault_gitea_server_init_password: "{{ lookup('env', 'GITEA_SERVER_INIT_PASSWORD') }}"

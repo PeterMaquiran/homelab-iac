@@ -8,6 +8,8 @@
     - ssh_keys
     - common
     - docker
+    - docker_networks
+    - env_file
 
 - name: Provision encrypted LUKS data volume
   hosts: managed

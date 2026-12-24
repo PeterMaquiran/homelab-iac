@@ -1,0 +1,10 @@
+---
+komodo_auth_prefix: ""
+komodo_gitea_user: "{{ komodo_git_account | default('komodo') }}"
+komodo_manage_git_account: true
+komodo_pull_webhook_var: "KOMODO_WEBHOOK_PULL_URL"
+komodo_webhook_secret_var: "KOMODO_WEBHOOK_SECRET"
+komodo_webhook_secret: "{{ lookup('env', 'KOMODO_WEBHOOK_SECRET') }}"
+komodo_sync_repos: true
+komodo_configure_webhooks: true
+debug_secrets: false

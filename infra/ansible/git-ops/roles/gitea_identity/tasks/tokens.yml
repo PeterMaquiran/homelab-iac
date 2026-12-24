@@ -1,0 +1,73 @@
+---
+- name: Delete tokens marked for rotation
+  ansible.builtin.uri:
+    url: "{{ gitea_url }}/api/v1/users/{{ item.user }}/tokens/{{ item.name }}"
+    method: DELETE
+    user: "{{ item.user }}"
+    password: "{{ item.password }}"
+    force_basic_auth: true
+    validate_certs: "{{ gitea_validate_certs }}"
+    status_code: [204, 404]
+  when: item.rotate | default(false) | bool
+  loop: "{{ gitea_tokens }}"
+  loop_control:
+    label: "{{ item.user }}:{{ item.name }}"
+  no_log: true
+
+- name: List existing tokens
+  ansible.builtin.uri:
+    url: "{{ gitea_url }}/api/v1/users/{{ item.user }}/tokens"
+    user: "{{ item.user }}"
+    password: "{{ item.password }}"
+    force_basic_auth: true
+    validate_certs: "{{ gitea_validate_certs }}"
+    status_code: [200, 401, 404]
+  register: existing_tokens_res
+  check_mode: false
+  failed_when: not ansible_check_mode and existing_tokens_res.status != 200
+  loop: "{{ gitea_tokens }}"
+  loop_control:
+    label: "{{ item.user }}:{{ item.name }}"
+  no_log: true
+
+- name: Generate missing tokens
+  ansible.builtin.uri:
+    url: "{{ gitea_url }}/api/v1/users/{{ item.item.user }}/tokens"
+    method: POST
+    user: "{{ item.item.user }}"
+    password: "{{ item.item.password }}"
+    force_basic_auth: true
+    validate_certs: "{{ gitea_validate_certs }}"
+    body_format: json
+    body:
+      name: "{{ item.item.name }}"
+      scopes: "{{ item.item.scopes }}"
+    status_code: [201]
+  when:
+    - item.status == 200
+    - item.item.name not in (item.json | map(attribute='name') | list)
+  register: created_token_res
+  changed_when: true
+  loop: "{{ existing_tokens_res.results }}"
+  loop_control:
+    label: "{{ item.item.user }}:{{ item.item.name }}"
+  no_log: true
+
+# - name: Store newly issued tokens
+#   when: created_token_res.results | selectattr('json', 'defined') | list | length > 0
+#   block:
+#     - name: Ensure token directory exists
+#       ansible.builtin.file:
+#         path: "{{ gitea_tokens_env_file | dirname }}"
+#         state: directory
+#         mode: "0700"
+
+#     - name: Update only the new token lines
+#       ansible.builtin.lineinfile:
+#         path: "{{ gitea_tokens_env_file }}"
+#         regexp: "^{{ item.item.item.env_var }}="
+#         line: "{{ item.item.item.env_var }}={{ item.json.sha1 }}"
+#         create: true
+#         mode: "0600"
+#       loop: "{{ created_token_res.results | selectattr('json', 'defined') | list }}"
+#       no_log: false

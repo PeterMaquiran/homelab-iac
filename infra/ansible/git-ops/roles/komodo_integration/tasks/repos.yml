@@ -1,0 +1,92 @@
+---
+- name: Register Gitea token as a Komodo git account
+  when: komodo_manage_git_account | bool
+  block:
+    - name: List git accounts
+      ansible.builtin.uri:
+        url: "{{ komodo_url }}/read"
+        method: POST
+        headers: "{{ komodo_headers }}"
+        validate_certs: "{{ gitea_validate_certs }}"
+        body_format: json
+        body: { type: ListGitProviderAccounts, params: {} }
+      register: komodo_git_accounts
+      check_mode: false
+      no_log: "{{ komodo_no_log }}"
+
+    - name: Create git account if missing
+      when:
+        - not ansible_check_mode
+        - komodo_git_accounts.json | selectattr('domain', 'equalto', komodo_git_provider) | selectattr('username', 'equalto', komodo_gitea_user) | list | length == 0
+      block:
+        - name: Generate Gitea token for Komodo
+          ansible.builtin.uri:
+            url: "{{ gitea_url }}/api/v1/users/{{ komodo_gitea_user }}/tokens"
+            method: POST
+            user: "{{ komodo_gitea_user }}"
+            password: "{{ gitea_render.KOMODO_GITEA_PASSWORD | default(gitea_admin_password, true) }}"
+            force_basic_auth: true
+            validate_certs: "{{ gitea_validate_certs }}"
+            body_format: json
+            body:
+              name: "{{ komodo_gitea_token_name }}-{{ lookup('pipe', 'date +%s') }}"
+              scopes: ["read:repository", "read:organization"]
+            status_code: [201]
+          register: gitea_token_res
+          changed_when: true
+          no_log: true
+
+        - name: Create Komodo git account
+          ansible.builtin.uri:
+            url: "{{ komodo_url }}/write"
+            method: POST
+            headers: "{{ komodo_headers }}"
+            validate_certs: "{{ gitea_validate_certs }}"
+            body_format: json
+            body:
+              type: CreateGitProviderAccount
+              params:
+                account:
+                  domain: "{{ komodo_git_provider }}"
+                  https: "{{ komodo_git_https | bool }}"
+                  username: "{{ komodo_gitea_user }}"
+                  token: "{{ gitea_token_res.json.sha1 }}"
+          changed_when: true
+          no_log: true
+
+- name: List Komodo repositories
+  ansible.builtin.uri:
+    url: "{{ komodo_url }}/read"
+    method: POST
+    headers: "{{ komodo_headers }}"
+    validate_certs: "{{ gitea_validate_certs }}"
+    body_format: json
+    body: { type: ListRepos, params: {} }
+  register: komodo_existing_repos
+  check_mode: false
+  no_log: "{{ komodo_no_log }}"
+
+- name: Create or update Komodo repositories
+  ansible.builtin.uri:
+    url: "{{ komodo_url }}/write"
+    method: POST
+    headers: "{{ komodo_headers }}"
+    validate_certs: "{{ gitea_validate_certs }}"
+    body_format: json
+    body:
+      type: "{{ 'UpdateRepo' if exists else 'CreateRepo' }}"
+      params: "{{ {'id': item.name, 'config': config} if exists else {'name': item.name, 'config': config} }}"
+  vars:
+    exists: "{{ item.name in (komodo_existing_repos.json | map(attribute='name') | list) }}"
+    base_config:
+      git_provider: "{{ komodo_git_provider }}"
+      git_https: "{{ komodo_git_https | bool }}"
+      git_account: "{{ komodo_gitea_user if komodo_manage_git_account | bool else '' }}"
+      repo: "{{ item.org }}/{{ item.name }}"
+      branch: "{{ item.branch }}"
+    config: "{{ base_config | combine(item.komodo | default({}), recursive=true) }}"
+  changed_when: true
+  loop: "{{ gitea_repos }}"
+  loop_control:
+    label: "{{ item.name }}"
+  no_log: "{{ komodo_no_log }}"

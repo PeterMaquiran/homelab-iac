@@ -1,0 +1,11 @@
+---
+- name: Apply GitOps baseline
+  hosts: managed
+  gather_facts: true
+  become: true
+  roles:
+    - role: gitea_auth
+    - role: gitea_identity
+    - role: gitea_repos
+    - role: gitea_access
+    - role: komodo_integration

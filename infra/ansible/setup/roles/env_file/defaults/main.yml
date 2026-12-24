@@ -1,0 +1,7 @@
+---
+env_file_enabled: true
+home_lab_base_dir: /srv/infra/repo/home-lab
+home_lab_env_owner: root
+home_lab_env_group: root
+home_lab_env_mode: "0640"
+env: {}

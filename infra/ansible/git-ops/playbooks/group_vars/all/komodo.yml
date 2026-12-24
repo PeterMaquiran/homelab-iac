@@ -1,0 +1,9 @@
+---
+komodo_url: "https://komodo.test.lan"
+komodo_env_file: "{{ lookup('env', 'KOMODO_ENV_FILE') | default('/run/vault-komodo/.env', true) }}"
+komodo_gitea_token_name: "komodo-homelab-sync"
+# Addresses as Komodo itself sees them, not as Ansible does
+komodo_git_provider: "gitea:3000"
+komodo_git_https: false
+komodo_git_account: "komodo"
+komodo_webhook_base_url: "http://komodo-core:9120"

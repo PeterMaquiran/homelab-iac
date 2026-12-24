@@ -1,0 +1,12 @@
+---
+- name: Provision users
+  ansible.builtin.include_tasks: users.yml
+  when: not (gitea_identity_tokens_only | bool)
+
+- name: Provision organizations and teams
+  ansible.builtin.include_tasks: organizations.yml
+  when: not (gitea_identity_tokens_only | bool)
+
+- name: Provision and rotate tokens
+  ansible.builtin.include_tasks: tokens.yml
+  when: gitea_tokens | length > 0

@@ -1,0 +1,34 @@
+---
+- name: Read .env from render_gitea volume
+  ansible.builtin.shell: |
+    set -euo pipefail
+    vol="{{ vault_docker_volume | default('render_gitea') }}"
+    file="{{ vault_env_filename | default('.env') }}"
+    docker volume inspect "$vol" >/dev/null
+    docker run --rm -v "${vol}:/vol:ro" alpine:3.20 cat "/vol/${file}"
+  args:
+    executable: /bin/bash
+  delegate_to: "{{ vault_target_host | default(omit) }}"
+  become: "{{ vault_docker_become | default(false) }}"
+  register: vault_env_cmd
+  changed_when: false
+  failed_when: vault_env_required | default(true) and vault_env_cmd.rc != 0
+  no_log: true
+
+- name: Parse render file
+  ansible.builtin.set_fact:
+    vault_env_result: >-
+      {{
+        dict(
+          (vault_env_cmd.stdout | default('')).splitlines()
+          | map('trim')
+          | reject('equalto', '')
+          | reject('match', '^#')
+          | select('contains', '=')
+          | map('split', '=', 1)
+          | map('map', 'trim')
+          | map('map', 'regex_replace', '^"|"$', '')
+          | map('map', 'regex_replace', "^'|'$", '')
+        )
+      }}
+  no_log: true

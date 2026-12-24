@@ -2,7 +2,6 @@ wifi_networks:
   - ssid: "{{ lookup('env', 'WIFI_HOME_SSID') }}"
     password: "{{ lookup('env', 'WIFI_HOME_PASS') }}"
 
-
 docker_networks:
   - name: vault_net
     driver: bridge
@@ -17,3 +16,81 @@ docker_networks:
     ingress_allow_cidrs:
       - 172.31.0.0/24   # nginx_net reverse proxy
       - 172.32.0.0/24   # wireguard_net admin access
+
+  - name: nginx_net
+    driver: bridge
+    subnet: 172.31.0.0/24
+    gateway: 172.31.0.1
+    ip_range: 172.31.0.16/28
+    egress: allow
+
+  - name: wireguard_net
+    driver: bridge
+    subnet: 172.32.0.0/24
+    gateway: 172.32.0.1
+    ip_range: 172.32.0.16/28
+    egress: allow
+
+  - name: gitea_net
+    driver: bridge
+    subnet: 172.33.0.0/24
+    gateway: 172.33.0.1
+    ip_range: 172.33.0.16/28
+    egress: allowlist
+    allow_dns: true
+    allow_tcp_ports:
+      - 443
+      - 22
+    allow_cidrs:
+      # Replace or supplement with current GitHub / upstream Git CIDRs
+      - 140.82.112.0/20
+      - 185.199.108.0/22
+      - 192.30.252.0/22
+
+  - name: komodo_net
+    driver: bridge
+    subnet: 172.34.0.0/24
+    gateway: 172.34.0.1
+    ip_range: 172.34.0.16/28
+    egress: block
+
+  - name: observability_net
+    driver: bridge
+    subnet: 172.35.0.0/24
+    gateway: 172.35.0.1
+    ip_range: 172.35.0.16/28
+    egress: block
+
+  - name: keycloak_net
+    driver: bridge
+    subnet: 172.36.0.0/24
+    gateway: 172.36.0.1
+    ip_range: 172.36.0.16/28
+    egress: block
+
+  - name: netbird_net
+    driver: bridge
+    subnet: 172.37.0.0/24
+    gateway: 172.37.0.1
+    ip_range: 172.37.0.16/28
+    egress: allow
+
+  - name: backup_net
+    driver: bridge
+    subnet: 172.38.0.0/24
+    gateway: 172.38.0.1
+    ip_range: 172.38.0.16/28
+    egress: block
+
+
+env:
+  gitea:
+    dest: /srv/infra/repo/homelab-iac/gitea/.env.local
+    domain: "gitea.example.org"
+    env: "staging"
+  nginx:
+    dest: /srv/infra/repo/homelab-iac/nginx/.env.local
+    domain: "nginx.example.org"
+    env: "staging"
+    extra:
+      timezone: "UTC"

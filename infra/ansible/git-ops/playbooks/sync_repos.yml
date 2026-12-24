@@ -1,0 +1,22 @@
+---
+- name: Sync local service directories to Gitea repositories
+  hosts: managed
+  gather_facts: false
+  become: true
+  vars_prompt:
+    - name: prompted_gitea_admin_token
+      prompt: "Gitea admin token (blank if GITEA_ADMIN_TOKEN is set)"
+      private: true
+      default: ""
+  vars:
+    gitea_sync_token: "{{ lookup('env', 'GITEA_ADMIN_TOKEN') | default(prompted_gitea_admin_token, true) | trim }}"
+    gitea_require_vault_render: false
+    gitea_repos_auth_mode: "token"
+  pre_tasks:
+    - name: Require a Gitea admin token
+      ansible.builtin.assert:
+        that: gitea_sync_token | length > 0
+        fail_msg: "Enter a token at the prompt or export GITEA_ADMIN_TOKEN."
+  roles:
+    - role: gitea_auth
+    - role: gitea_repos

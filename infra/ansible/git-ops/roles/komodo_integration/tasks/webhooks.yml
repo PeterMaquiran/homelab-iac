@@ -1,0 +1,102 @@
+---
+- name: List Komodo repositories
+  ansible.builtin.uri:
+    url: "{{ komodo_url }}/read"
+    method: POST
+    headers: "{{ komodo_headers }}"
+    validate_certs: "{{ gitea_validate_certs }}"
+    body_format: json
+    body: { type: ListRepos, params: {} }
+  register: komodo_repos_res
+  check_mode: false
+  no_log: "{{ komodo_no_log }}"
+
+- name: Resolve repository IDs and webhook secret
+  ansible.builtin.set_fact:
+    komodo_repo_ids: "{{ dict(komodo_repos_res.json | map(attribute='name') | zip(komodo_repos_res.json | map(attribute='id'))) }}"
+    webhook_base: "{{ komodo_webhook_base_url | regex_replace('/$', '') }}"
+    webhook_secret: >-
+      {{ komodo_webhook_secret
+         | default(komodo_render.KOMODO_WEBHOOK_SECRET | default(''), true)
+         | default(lookup('ansible.builtin.password', '/dev/null', chars=['ascii_letters', 'digits'], length=40), true) }}
+  no_log: "{{ komodo_no_log }}"
+
+- name: Enable webhooks in Komodo
+  ansible.builtin.uri:
+    url: "{{ komodo_url }}/write"
+    method: POST
+    headers: "{{ komodo_headers }}"
+    validate_certs: "{{ gitea_validate_certs }}"
+    body_format: json
+    body:
+      type: UpdateRepo
+      params:
+        id: "{{ komodo_repo_ids[item.name] }}"
+        config:
+          webhook_enabled: true
+          webhook_secret: "{{ webhook_secret }}"
+  when: item.name in komodo_repo_ids
+  changed_when: true
+  loop: "{{ gitea_repos }}"
+  loop_control:
+    label: "{{ item.name }}"
+  no_log: "{{ komodo_no_log }}"
+
+- name: Update pull webhook variable
+  ansible.builtin.uri:
+    url: "{{ gitea_url }}/api/v1/repos/{{ item.org }}/{{ item.name }}/actions/variables/{{ komodo_pull_webhook_var }}"
+    method: PUT
+    user: "{{ gitea_admin_user }}"
+    password: "{{ gitea_admin_password }}"
+    force_basic_auth: true
+    validate_certs: "{{ gitea_validate_certs }}"
+    body_format: json
+    body:
+      name: "{{ komodo_pull_webhook_var }}"
+      value: "{{ webhook_base }}/listener/github/repo/{{ komodo_repo_ids[item.name] }}/pull"
+    status_code: [200, 201, 204, 404]
+  register: var_put
+  changed_when: var_put.status | default(404) != 404
+  when: item.name in komodo_repo_ids
+  loop: "{{ gitea_repos }}"
+  loop_control:
+    label: "{{ item.name }}"
+  no_log: "{{ komodo_no_log }}"
+
+- name: Create pull webhook variable if missing
+  ansible.builtin.uri:
+    url: "{{ gitea_url }}/api/v1/repos/{{ item.item.org }}/{{ item.item.name }}/actions/variables/{{ komodo_pull_webhook_var }}"
+    method: POST
+    user: "{{ gitea_admin_user }}"
+    password: "{{ gitea_admin_password }}"
+    force_basic_auth: true
+    validate_certs: "{{ gitea_validate_certs }}"
+    body_format: json
+    body:
+      value: "{{ webhook_base }}/listener/github/repo/{{ komodo_repo_ids[item.item.name] }}/pull"
+    status_code: [201, 204]
+  when: item.status | default(0) == 404
+  changed_when: true
+  loop: "{{ var_put.results }}"
+  loop_control:
+    label: "{{ item.item.name }}"
+  no_log: "{{ komodo_no_log }}"
+
+- name: Set webhook secret in Gitea Actions
+  ansible.builtin.uri:
+    url: "{{ gitea_url }}/api/v1/repos/{{ item.org }}/{{ item.name }}/actions/secrets/{{ komodo_webhook_secret_var }}"
+    method: PUT
+    user: "{{ gitea_admin_user }}"
+    password: "{{ gitea_admin_password }}"
+    force_basic_auth: true
+    validate_certs: "{{ gitea_validate_certs }}"
+    body_format: json
+    body:
+      data: "{{ webhook_secret }}"
+    status_code: [201, 204]
+  when: item.name in komodo_repo_ids
+  changed_when: true
+  loop: "{{ gitea_repos }}"
+  loop_control:
+    label: "{{ item.name }}"
+  no_log: "{{ komodo_no_log }}"

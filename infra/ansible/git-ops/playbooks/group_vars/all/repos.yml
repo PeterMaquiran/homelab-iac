@@ -1,0 +1,30 @@
+---
+gitea_source_base_dir: "{{ lookup('env', 'APPS_DIR') | default('/srv/infra/app', true) }}"
+gitea_sync_force: false
+
+repo_defaults:
+  org: homelab
+  branch: main
+  private: true
+  komodo:
+    server_id: Local
+    builder_id: Local
+    path: ./
+    on_clone: { path: ".", command: "docker compose up -d" }
+    on_pull: { path: ".", command: "docker compose up -d --pull always" }
+
+repo_list:
+  - name: gitea
+    description: "Gitea service and runner configuration"
+    komodo:
+      on_pull: { command: ./scripts/pull.sh }
+  - name: komodo
+    description: "Komodo automation and deployment stack"
+  - name: nginx
+    description: "Reverse proxy, TLS certificates, and Cloudflare Tunnel setup"
+  - name: vault
+    description: "Vault configuration, policies, certificates, and init scripts"
+  - name: wireguard
+    description: "WireGuard VPN and CoreDNS homelab networking"
+
+gitea_repos: "{{ [repo_defaults] | product(repo_list) | map('combine', recursive=true) | list }}"

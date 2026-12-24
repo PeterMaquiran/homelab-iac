@@ -1,0 +1,60 @@
+---
+- name: Check if user exists
+  ansible.builtin.uri:
+    url: "{{ gitea_url }}/api/v1/users/{{ item.username }}"
+    user: "{{ gitea_admin_user }}"
+    password: "{{ gitea_admin_password }}"
+    force_basic_auth: true
+    validate_certs: "{{ gitea_validate_certs }}"
+    status_code: [200, 404]
+  register: user_lookup_res
+  check_mode: false
+  loop: "{{ gitea_users }}"
+  loop_control:
+    label: "{{ item.username }}"
+  no_log: true
+
+- name: Create missing users
+  ansible.builtin.uri:
+    url: "{{ gitea_url }}/api/v1/admin/users"
+    method: POST
+    user: "{{ gitea_admin_user }}"
+    password: "{{ gitea_admin_password }}"
+    force_basic_auth: true
+    validate_certs: "{{ gitea_validate_certs }}"
+    body_format: json
+    body:
+      username: "{{ item.item.username }}"
+      email: "{{ item.item.email }}"
+      full_name: "{{ item.item.full_name | default(item.item.username) }}"
+      password: "{{ item.item.password }}"
+      admin: "{{ item.item.admin | default(false) }}"
+      must_change_password: "{{ item.item.must_change_password | default(false) }}"
+      restricted: "{{ item.item.restricted | default(false) }}"
+      send_notify: false
+    status_code: [201]
+  changed_when: true
+  when: item.status == 404
+  loop: "{{ user_lookup_res.results }}"
+  loop_control:
+    label: "{{ item.item.username }}"
+  no_log: false
+
+- name: Enforce token-only users
+  ansible.builtin.uri:
+    url: "{{ gitea_url }}/api/v1/admin/users/{{ item.username }}"
+    method: PATCH
+    user: "{{ gitea_admin_user }}"
+    password: "{{ gitea_admin_password }}"
+    force_basic_auth: true
+    validate_certs: "{{ gitea_validate_certs }}"
+    body_format: json
+    body:
+      login_name: "{{ item.username }}"
+      prohibit_login: false
+      must_change_password: false
+    status_code: [200]
+  loop: "{{ gitea_users | selectattr('disable_password_auth', 'defined') | selectattr('disable_password_auth') | list }}"
+  loop_control:
+    label: "{{ item.username }}"
+  no_log: true

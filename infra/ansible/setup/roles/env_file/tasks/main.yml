@@ -1,0 +1,30 @@
+---
+- name: Ensure destination directories exist for web* env files
+  ansible.builtin.file:
+    path: "{{ (item.value.dest | default(home_lab_base_dir ~ '/' ~ item.key ~ '/.env.local')) | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop: "{{ env | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  when:
+    - env_file_enabled | bool
+    - (env | default({})) | length > 0
+  tags: [env-file]
+
+- name: Render per-app .env.local files
+  ansible.builtin.template:
+    src: home_lab_app_env.j2
+    dest: "{{ item.value.dest | default(home_lab_base_dir ~ '/' ~ item.key ~ '/.env.local') }}"
+    owner: "{{ item.value.owner | default(home_lab_env_owner) }}"
+    group: "{{ item.value.group | default(home_lab_env_group) }}"
+    mode: "{{ item.value.mode | default(home_lab_env_mode) }}"
+  loop: "{{ env | dict2items }}"
+  loop_control:
+    label: "{{ item.key }} -> {{ item.value.dest | default(home_lab_base_dir ~ '/' ~ item.key ~ '/.env.local') }}"
+  when:
+    - env_file_enabled | bool
+    - (env | default({})) | length > 0
+  tags: [env-file]

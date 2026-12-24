@@ -1,0 +1,78 @@
+---
+- name: Gitea access management
+  module_defaults:
+    ansible.builtin.uri:
+      user: "{{ gitea_admin_user }}"
+      password: "{{ gitea_admin_password }}"
+      force_basic_auth: true
+      validate_certs: "{{ gitea_validate_certs }}"
+  block:
+    - name: List teams
+      ansible.builtin.uri:
+        url: "{{ gitea_url }}/api/v1/orgs/{{ item.name }}/teams?limit=50"
+      register: access_teams
+      check_mode: false
+      loop: "{{ gitea_organizations }}"
+      loop_control: { label: "{{ item.name }}" }
+      no_log: true
+
+    - name: Assign repositories to teams
+      ansible.builtin.uri:
+        url: "{{ gitea_url }}/api/v1/teams/{{ team_id }}/repos/{{ item.0.name }}/{{ item.1.1 }}"
+        method: PUT
+        status_code: [204]
+      vars:
+        found: >-
+          {{ (access_teams.results | selectattr('item.name', 'equalto', item.0.name) | first).json
+             | selectattr('name', 'equalto', item.1.0) | list }}
+        team_id: "{{ (found | first).id }}"
+      loop: >-
+        {% set out = [] %}{% for o in gitea_organizations %}{% for t in o.teams %}{% for r in t.repos | default([]) %}{% set _ = out.append([o, [t.name, r]]) %}{% endfor %}{% endfor %}{% endfor %}{{ out }}
+      loop_control: { label: "{{ item.1.0 }} <- {{ item.1.1 }}" }
+      when: not ansible_check_mode
+      no_log: true
+
+    - name: Delete removed teams
+      ansible.builtin.uri:
+        url: "{{ gitea_url }}/api/v1/teams/{{ item.id }}"
+        method: DELETE
+        status_code: [204]
+      loop: "{{ access_teams.results | map(attribute='json') | flatten }}"
+      when:
+        - item.name in gitea_removed_teams
+        - item.name != 'Owners'
+      loop_control: { label: "{{ item.name }}" }
+      no_log: true
+
+    - name: Look up users to disable
+      ansible.builtin.uri:
+        url: "{{ gitea_url }}/api/v1/users/{{ item }}"
+        status_code: [200, 404]
+      register: off_users
+      check_mode: false
+      loop: "{{ gitea_disabled_users | difference([gitea_admin_user]) }}"
+      no_log: true
+
+    - name: Remove disabled users from organizations
+      ansible.builtin.uri:
+        url: "{{ gitea_url }}/api/v1/orgs/{{ item.1.name }}/members/{{ item.0 }}"
+        method: DELETE
+        status_code: [204, 404]
+      loop: "{{ gitea_disabled_users | difference([gitea_admin_user]) | product(gitea_organizations) | list }}"
+      loop_control: { label: "{{ item.0 }} from {{ item.1.name }}" }
+      no_log: true
+
+    - name: Block login
+      ansible.builtin.uri:
+        url: "{{ gitea_url }}/api/v1/admin/users/{{ item.item }}"
+        method: PATCH
+        body_format: json
+        body:
+          login_name: "{{ item.json.login_name | default(item.item, true) }}"
+          source_id: "{{ item.json.source_id | default(0) }}"
+          prohibit_login: true
+        status_code: [200]
+      loop: "{{ off_users.results }}"
+      loop_control: { label: "{{ item.item }}" }
+      when: item.status == 200
+      no_log: true

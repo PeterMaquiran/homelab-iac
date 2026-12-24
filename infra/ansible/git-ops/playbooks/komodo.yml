@@ -1,0 +1,8 @@
+---
+- name: Register repositories and webhooks in Komodo
+  hosts: managed
+  gather_facts: false
+  become: true
+  roles:
+    - role: gitea_auth
+    - role: komodo_integration

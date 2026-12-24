@@ -1,0 +1,34 @@
+---
+- name: Wait for Gitea API
+  ansible.builtin.uri:
+    url: "{{ gitea_url }}/api/v1/version"
+    validate_certs: "{{ gitea_validate_certs }}"
+  register: gitea_api_health
+  until: gitea_api_health.status == 200
+  retries: 20
+  delay: 3
+  check_mode: false
+  when: gitea_wait_for_api | bool
+
+- name: Load Gitea admin credentials
+  when: gitea_require_vault_render | bool
+  block:
+    - name: Read Gitea render
+      ansible.builtin.include_role:
+        name: vault_env
+      vars:
+        vault_env_file: "{{ gitea_env_file }}"
+
+    - name: Validate Gitea admin credentials
+      ansible.builtin.assert:
+        that:
+          - vault_env_result.GITEA_ADMIN_USER | default('') | length > 0
+          - vault_env_result.GITEA_ADMIN_PASSWORD | default('') | length > 0
+        fail_msg: "{{ gitea_env_file }} is missing GITEA_ADMIN_USER or GITEA_ADMIN_PASSWORD"
+
+    - name: Set Gitea facts
+      ansible.builtin.set_fact:
+        gitea_render: "{{ vault_env_result }}"
+        gitea_admin_user: "{{ vault_env_result.GITEA_ADMIN_USER }}"
+        gitea_admin_password: "{{ vault_env_result.GITEA_ADMIN_PASSWORD }}"
+      no_log: true

@@ -1,0 +1,7 @@
+---
+- name: Smoke check managed hosts
+  hosts: managed
+  gather_facts: false
+  tasks:
+    - name: Verify SSH reachability
+      ansible.builtin.ping:

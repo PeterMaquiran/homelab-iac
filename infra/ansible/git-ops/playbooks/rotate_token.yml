@@ -1,0 +1,11 @@
+---
+- name: Rotate Gitea API token for server automation user
+  hosts: managed
+  gather_facts: false
+  become: true
+  vars:
+    rotate_server_token: true
+    gitea_identity_tokens_only: true
+  roles:
+    - role: gitea_auth
+    - role: gitea_identity

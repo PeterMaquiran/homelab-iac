@@ -1,0 +1,71 @@
+---
+- name: Set repository credentials
+  ansible.builtin.set_fact:
+    gitea_repo_api_headers: "{{ {'Authorization': 'token ' ~ gitea_sync_token} if gitea_repos_auth_mode == 'token' else {} }}"
+    gitea_git_secret: "{{ gitea_sync_token if gitea_repos_auth_mode == 'token' else gitea_admin_password }}"
+  no_log: true
+
+- name: Check if repositories exist
+  ansible.builtin.uri:
+    url: "{{ gitea_url }}/api/v1/repos/{{ item.org }}/{{ item.name }}"
+    headers: "{{ gitea_repo_api_headers }}"
+    user: "{{ gitea_admin_user if gitea_repos_auth_mode == 'basic' else omit }}"
+    password: "{{ gitea_admin_password if gitea_repos_auth_mode == 'basic' else omit }}"
+    force_basic_auth: "{{ gitea_repos_auth_mode == 'basic' }}"
+    validate_certs: "{{ gitea_validate_certs }}"
+    status_code: [200, 404]
+  register: repo_lookup_res 
+  check_mode: false
+  loop: "{{ gitea_repos }}"
+  loop_control:
+    label: "{{ item.org }}/{{ item.name }}"
+  no_log: true
+
+- name: Create missing repositories
+  ansible.builtin.uri:
+    url: "{{ gitea_url }}/api/v1/orgs/{{ entry.item.org }}/repos"
+    method: POST
+    headers: "{{ gitea_repo_api_headers }}"
+    user: "{{ gitea_admin_user if gitea_repos_auth_mode == 'basic' else omit }}"
+    password: "{{ gitea_admin_password if gitea_repos_auth_mode == 'basic' else omit }}"
+    force_basic_auth: "{{ gitea_repos_auth_mode == 'basic' }}"
+    validate_certs: "{{ gitea_validate_certs }}"
+    body_format: json
+    body:
+      name: "{{ entry.item.name }}"
+      description: "{{ entry.item.description | default('') }}"
+      private: "{{ entry.item.private }}"
+      auto_init: false
+      default_branch: "{{ entry.item.branch }}"
+    status_code: [201]
+  changed_when: true
+  when: entry.status == 404
+  loop: "{{ repo_lookup_res.results }}"
+  loop_control:
+    loop_var: entry
+    label: "{{ entry.item.org }}/{{ entry.item.name }}"
+  no_log: true
+
+- name: Sync source directories
+  ansible.builtin.script:
+    cmd: sync-repo.sh
+  environment:
+    GIT_CONFIG_COUNT: "1"
+    GIT_CONFIG_KEY_0: "credential.helper"
+    GIT_CONFIG_VALUE_0: ""
+    GIT_SSL_NO_VERIFY: "true"
+    GITEA_USER: "{{ gitea_admin_user }}"
+    GITEA_SECRET: "{{ gitea_git_secret }}"
+    BASE_DIR: "{{ gitea_source_base_dir }}"
+    REPO_NAME: "{{ item.name }}"
+    REL_PATH: "{{ item.source_path | default(item.komodo.path | default('.')) }}"
+    BRANCH: "{{ item.branch }}"
+    REMOTE_URL: "{{ gitea_url }}/{{ item.org }}/{{ item.name }}.git"
+    FORCE: "{{ gitea_sync_force | bool | string | lower }}"
+  register: sync_res
+  changed_when: "'CHANGED' in sync_res.stdout"
+  when: gitea_repos_push_content | bool
+  loop: "{{ gitea_repos }}"
+  loop_control:
+    label: "{{ item.org }}/{{ item.name }}"
+  no_log: false

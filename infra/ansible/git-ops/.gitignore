@@ -1,0 +1,7 @@
+.env.local
+.secrets/
+*.retry
+
+inventories/*/group_vars/managed.yml
+
+.backup/

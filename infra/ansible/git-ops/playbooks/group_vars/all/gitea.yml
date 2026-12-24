@@ -1,0 +1,86 @@
+---
+gitea_url: "{{ lookup('env', 'GITEA_URL') | default('https://gitea.test.lan', true) }}"
+gitea_validate_certs: false
+gitea_env_file: "{{ lookup('env', 'GITEA_ENV_FILE') | default('/run/vault-env/.env', true) }}"
+gitea_admin_user: "gitea_admin"
+gitea_tokens_env_file: "{{ lookup('env', 'GITEA_TOKENS_FILE') | default('/dev/shm/gitea-ansible/gitea_issued_tokens.env', true) }}"
+
+gitea_organizations:
+  - name: "homelab"
+    full_name: "Homelab Infrastructure"
+    description: "Infrastructure as code and homelab service definitions"
+    visibility: "private"
+    teams:
+      - name: "repo-admins"
+        description: "Full read/write access to all homelab repositories"
+        permission: "write"
+        can_create_org_repo: true
+        includes_all_repositories: true
+        members: []
+
+      - name: "automation-readers"
+        description: "Read-only pull access for Komodo"
+        permission: "read"
+        can_create_org_repo: false
+        includes_all_repositories: true
+        members: ["komodo"]
+
+      - name: "server-runners"
+        description: "Automation runner access for server user"
+        permission: "write"
+        can_create_org_repo: false
+        includes_all_repositories: false
+        members: ["server"]
+
+      - name: "developers"
+        description: "Application code"
+        permission: "write"
+        includes_all_repositories: false
+        repos: []   # add your code repo names
+        
+      - name: "infra"
+        description: "Manage the infrastructure"
+        permission: "write"
+        includes_all_repositories: false
+        repos: ["gitea", "komodo", "nginx", "vault", "wireguard"]
+
+      - name: "reviewers"
+        description: "Read-only review of infrastructure"
+        permission: "read"
+        includes_all_repositories: false
+        repos: ["gitea", "komodo", "nginx", "vault", "wireguard"]
+
+# Teams to delete, and people to cut off now (Gitea usernames)
+gitea_removed_teams: []
+gitea_disabled_users: []
+
+gitea_users:
+  - username: "komodo"
+    email: "komodo@homelab.local"
+    full_name: "Komodo Pull Agent"
+    password: "{{ gitea_admin_password }}"
+    admin: false
+    must_change_password: false
+    restricted: false
+  - username: "server"
+    email: "server@homelab.local"
+    full_name: "Homelab Make Runner"
+    password: "{{ gitea_admin_password }}"
+    admin: false
+    must_change_password: false
+    restricted: false
+    disable_password_auth: true
+
+gitea_tokens:
+  - user: "{{ gitea_admin_user }}"
+    password: "{{ gitea_admin_password }}"
+    name: "ansible-admin-bootstrap"
+    scopes: ["write:admin", "write:organization", "write:user"]
+    env_var: "GITEA_ADMIN_TOKEN"
+    rotate: false
+  - user: "server"
+    password: "{{ gitea_admin_password }}"
+    name: "server-make-runner"
+    scopes: ["read:repository", "read:organization", "write:issue"]
+    env_var: "SERVER_GITEA_TOKEN"
+    rotate: false
