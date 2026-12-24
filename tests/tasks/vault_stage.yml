@@ -76,7 +76,8 @@
       - (vault_status.stdout | from_json).initialized
       - not (vault_status.stdout | from_json).sealed
 
-- name: Extract Vault initial root token into fact for E2E summary
+- name: Extract Vault recovery keys and root token for E2E summary
   ansible.builtin.set_fact:
+    vault_recovery_keys: "{{ vault_init.stdout | regex_findall('Recovery Key [0-9]+: [^\\r\\n]+') }}"
     vault_root_token: "{{ (vault_init.stdout | regex_findall('Initial Root Token: (hvs\\.[A-Za-z0-9_-]+)') | first) | default('') }}"
   no_log: true

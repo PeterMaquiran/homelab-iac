@@ -1,0 +1,94 @@
+---
+# Production preparation playbook: KMS -> Vault -> KV v2 seed -> tmpfs render check.
+- name: Prepare KMS, Vault, and seed KV v2 secrets
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    repo_root: "{{ playbook_dir }}/.."
+    kms_dir: "{{ repo_root }}/apps/kms"
+    vault_dir: "{{ repo_root }}/apps/vault"
+    kms_compose: docker compose --env-file .env.example
+    vault_compose: docker compose
+    kms_mtls_env:
+      VAULT_ADDR: "https://127.0.0.1:8200"
+      VAULT_CACERT: "/certs/ca.crt"
+      VAULT_CLIENT_CERT: "/certs/kms-admin.crt"
+      VAULT_CLIENT_KEY: "/certs/kms-admin.key"
+    vault_tls_env:
+      VAULT_ADDR: "https://127.0.0.1:8200"
+      VAULT_CACERT: "/vault/certs/ca.crt"
+    force_seed: "{{ lookup('env', 'FORCE') | default('0', true) }}"
+    verify_render_apps:
+      - gitea
+      - komodo
+    render_volume_prefix: render_
+
+  tasks:
+    # 1. KMS
+    - name: Prepare and initialize KMS
+      ansible.builtin.include_tasks: "{{ repo_root }}/tests/tasks/kms_stage.yml"
+
+    - name: Assert KMS seal token was captured
+      ansible.builtin.assert:
+        that:
+          - kms_seal_token is defined
+          - kms_seal_token is match('^hvs\.[A-Za-z0-9_-]+$')
+        fail_msg: "Failed to capture kms_seal_token from KMS stage."
+      no_log: true
+
+    # 2. Vault (uses kms_seal_token from step 1)
+    - name: Prepare and initialize Vault
+      ansible.builtin.include_tasks: "{{ repo_root }}/tests/tasks/vault_stage.yml"
+
+    - name: Assert Vault seeder token was captured
+      ansible.builtin.assert:
+        that:
+          - vault_seeder_token is defined
+          - vault_seeder_token is match('^hvs\.[A-Za-z0-9_-]+$')
+        fail_msg: "Failed to capture vault_seeder_token from Vault stage."
+      no_log: true
+
+    # 3. Seed KV v2 secrets
+    - name: Seed Vault KV v2 from apps/
+      ansible.builtin.command:
+        cmd: ansible-playbook playbooks/seed-vault.yml
+        chdir: "{{ repo_root }}"
+      environment:
+        VAULT_TOKEN: "{{ vault_seeder_token }}"
+        FORCE: "{{ force_seed }}"
+      changed_when: true
+
+    # 4. Verify tmpfs renders
+    - name: Verify rendered tmpfs secrets for target apps
+      ansible.builtin.command:
+        cmd: >-
+          ansible-playbook playbooks/check-render.yml
+          -e app={{ item }}
+          -e volume_prefix={{ render_volume_prefix }}
+        chdir: "{{ repo_root }}"
+      loop: "{{ verify_render_apps }}"
+      changed_when: false
+
+- name: Print all captured E2E tokens at the bottom
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Print KMS keys, seal token, Vault keys, and seeder token
+      ansible.builtin.debug:
+        msg: "{{ kms_keys + [''] + [seal_tok] + [''] + vault_keys + [''] + [seeder_tok] }}"
+      vars:
+        kms_keys: >-
+          {{
+            (hostvars['localhost'].kms_unseal_keys | default([]))
+            + ['Initial Root Token: ' ~ (hostvars['localhost'].kms_root_token | default('<not captured>'))]
+          }}
+        seal_tok: "seal_token: {{ hostvars['localhost'].kms_seal_token | default('<not captured>') }}"
+        vault_keys: >-
+          {{
+            (hostvars['localhost'].vault_recovery_keys | default([]))
+            + ['Initial Root Token: ' ~ (hostvars['localhost'].vault_root_token | default('<not captured>'))]
+          }}
+        seeder_tok: "seeder: {{ hostvars['localhost'].vault_seeder_token | default('<not captured>') }}"
+      

@@ -55,7 +55,6 @@ echo "SAVE ONCE (shown once, not stored). Press ENTER to clear..."
 read -r _
 printf '\033c'
 
-
 if [[ "$AUTO_UNSEAL" -eq 0 ]]; then
   echo "Auto-unseal disabled. Unseal manually when needed."
   exit 0
@@ -84,6 +83,7 @@ EOF
 TOKEN=$(vx token create -orphan -policy=autounseal -period=720h -renewable=true -format=json \
   | tr -d ' \n' | sed -n 's/.*"client_token":"\([^"]*\)".*/\1/p')
 
+docker exec -i vault-kms sh -c 'umask 077 && mkdir -p /kms-token && cat > /kms-token/token && chmod 0600 /kms-token/token' <<<"$TOKEN"
 echo "Transit seal token (also written to /kms-token/token): $TOKEN"
 
 read -rp "Revoke the KMS root token now? (recommended) [Y/n] " a

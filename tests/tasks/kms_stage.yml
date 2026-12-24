@@ -59,7 +59,8 @@
   changed_when: false
   no_log: true
 
-- name: Extract KMS initial root token into fact for E2E summary
+- name: Extract KMS unseal keys and root token for E2E summary
   ansible.builtin.set_fact:
+    kms_unseal_keys: "{{ kms_init.stdout | regex_findall('Unseal Key [0-9]+: [^\\r\\n]+') }}"
     kms_root_token: "{{ (kms_init.stdout | regex_findall('Initial Root Token: (hvs\\.[A-Za-z0-9_-]+)') | first) | default('') }}"
   no_log: true
