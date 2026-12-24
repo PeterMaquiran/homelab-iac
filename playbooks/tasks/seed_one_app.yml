@@ -13,14 +13,14 @@
   no_log: true
 
 - name: Seed secret/{{ app_name }} from {{ seed_file | basename }}
-  when: force_seed or (existing_secret.rc != 0)
+  when: (force_seed | default(false) | bool) or (existing_secret.rc != 0)
   block:
     - name: Read seed file lines
       ansible.builtin.slurp:
         src: "{{ seed_file }}"
       register: raw_seed
 
-    - name: Parse and generate secret values
+    - name: Parse seed file and mark placeholders for generation
       ansible.builtin.set_fact:
         parsed_kv: >-
           {%- set out = {} -%}
@@ -29,12 +29,12 @@
             {%- if trimmed and not trimmed.startswith('#') and '=' in trimmed -%}
               {%- set k = trimmed.split('=', 1)[0] | regex_replace('^export\\s+', '') -%}
               {%- set raw_v = trimmed.split('=', 1)[1] | trim('"\'') -%}
-              {%- if raw_v.startswith('replace-with-password') or raw_v.startswith('replace-with-secret') -%}
+              {%- if raw_v.startswith('replace-with-password') -%}
                 {%- set val = lookup('password', '/dev/null chars=ascii_letters,digits length=32') -%}
-              {%- elif raw_v.startswith('replace-with-hex') -%}
-                {%- set val = lookup('community.general.random_string', length=64, base64=false) -%}
               {%- elif raw_v.startswith('replace-with-uuid') -%}
                 {%- set val = lookup('ansible.builtin.uuid') -%}
+              {%- elif raw_v.startswith('replace-with-openssl-rand-hex') or raw_v.startswith('replace-with-hex') or raw_v.startswith('replace-with-secret') -%}
+                {%- set val = '__GEN_HEX_32__' -%}
               {%- else -%}
                 {%- set val = raw_v -%}
               {%- endif -%}
@@ -44,10 +44,17 @@
           {{ out }}
       no_log: true
 
-    - name: Write KV v2 secret/{{ app_name }}
+    - name: Replace hex/secret placeholders and write KV v2 secret/{{ app_name }}
       ansible.builtin.shell: |
         set -euo pipefail
-        printf '%s' "$KV_JSON" | docker exec -i \
+        python3 -c '
+        import json, os, secrets, sys
+        data = json.loads(sys.stdin.read())
+        for k, v in list(data.items()):
+            if v == "__GEN_HEX_32__":
+                data[k] = secrets.token_hex(32)
+        print(json.dumps(data))
+        ' <<< "$KV_JSON" | docker exec -i \
           -e VAULT_ADDR="https://127.0.0.1:8200" \
           -e VAULT_CACERT="/vault/certs/ca.crt" \
           -e VAULT_TOKEN="$VAULT_TOKEN" \
