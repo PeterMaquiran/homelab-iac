@@ -58,3 +58,8 @@
     executable: /bin/bash
   changed_when: false
   no_log: true
+
+- name: Extract KMS initial root token into fact for E2E summary
+  ansible.builtin.set_fact:
+    kms_root_token: "{{ (kms_init.stdout | regex_findall('Initial Root Token: (hvs\\.[A-Za-z0-9_-]+)') | first) | default('') }}"
+  no_log: true

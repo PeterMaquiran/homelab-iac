@@ -88,15 +88,28 @@
             chdir: "{{ repo_root }}"
           changed_when: false
 
-      always:
-        - name: Tear down Vault stack and volumes
-          ansible.builtin.command: "make purge"
-          args:
-            chdir: "{{ vault_dir }}"
-          failed_when: false
+      # always:
+      #   - name: Tear down Vault stack and volumes
+      #     ansible.builtin.command: "make purge"
+      #     args:
+      #       chdir: "{{ vault_dir }}"
+      #     failed_when: false
 
-        - name: Tear down KMS stack and volumes
-          ansible.builtin.command: "make purge"
-          args:
-            chdir: "{{ kms_dir }}"
-          failed_when: false
+      #   - name: Tear down KMS stack and volumes
+      #     ansible.builtin.command: "make purge"
+      #     args:
+      #       chdir: "{{ kms_dir }}"
+      #     failed_when: false
+
+- name: Print all captured E2E tokens at the bottom
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Print seal, seeder, and root tokens
+      ansible.builtin.debug:
+        msg:
+          - "kms_seal_token: {{ hostvars['localhost'].kms_seal_token | default('<not captured>') }}"
+          - "kms_root_token: {{ hostvars['localhost'].kms_root_token | default('<not captured>') }}"
+          - "vault_seeder_token: {{ hostvars['localhost'].vault_seeder_token | default('<not captured>') }}"
+          - "vault_root_token: {{ hostvars['localhost'].vault_root_token | default('<not captured>') }}"
