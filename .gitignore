@@ -13,3 +13,4 @@ apps/*/.git
 *.pem
 *.crt
 *.keyapps/gitea/
+apps/gitea/
