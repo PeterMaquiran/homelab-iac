@@ -12,4 +12,4 @@ apps/*/.git
 .DS_Store
 *.pem
 *.crt
-*.key
+*.keyapps/gitea/
