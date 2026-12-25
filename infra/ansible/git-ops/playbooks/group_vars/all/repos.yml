@@ -22,6 +22,15 @@ repo_list:
     description: "Komodo automation and deployment stack"
   - name: nginx
     description: "Reverse proxy, TLS certificates, and Cloudflare Tunnel setup"
+    komodo:
+      on_clone:
+        command: |
+          APP_NAME="$(basename "$PWD")"
+          HOST_DIR="$KOMODO_ROOT/repos/$APP_NAME" make reload
+      on_pull:
+        command: |
+          APP_NAME="$(basename "$PWD")"
+          HOST_DIR="$KOMODO_ROOT/repos/$APP_NAME" make reload
   - name: vault
     description: "Vault configuration, policies, certificates, and init scripts"
   - name: wireguard
