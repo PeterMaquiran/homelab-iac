@@ -1,5 +1,7 @@
 # Komodo on komodo_net (KOMODO_IP). Secrets only in tmpfs render_komodo -> /run/vault-env/.env.
 # HTTPS: https://komodo.test.lan via nginx (KOMODO_HOST in secret/komodo).
+# Periphery root must be the SAME path on the host and in the container,
+# because the host Docker daemon resolves the bind mounts of deployed stacks.
 
 name: komodo
 
@@ -62,7 +64,9 @@ services:
       start_period: 30s
 
   periphery:
-    image: ghcr.io/moghtech/komodo-periphery:${COMPOSE_PERIPHERY_IMAGE_TAG:-2}
+    build:
+      context: .
+      dockerfile: periphery.Dockerfile
     container_name: komodo-periphery
     init: true
     restart: unless-stopped
@@ -71,24 +75,27 @@ services:
         condition: service_healthy
     environment:
       VAULT_ENV_ROLE: periphery
+      KOMODO_ROOT: ${KOMODO_ROOT:?run through make}
+      PERIPHERY_ROOT_DIRECTORY: ${KOMODO_ROOT:?run through make}
     entrypoint: ["/bin/sh", "/entrypoint-env.sh"]
     command: ["/usr/local/bin/entrypoint.sh", "periphery"]
     volumes:
       - komodo_keys:/config/keys
       - /var/run/docker.sock:/var/run/docker.sock
       - /proc:/proc
-      - ./komodo:/etc/komodo
-      - ../:/etc/komodo/repos
+      - ${KOMODO_ROOT:?run through make}:${KOMODO_ROOT:?run through make}
       - render_komodo:/run/vault-env:ro
       - ./scripts/entrypoint-env.sh:/entrypoint-env.sh:ro
     networks:
       - komodo_net
+      - gitea_net
     healthcheck:
       test: ["CMD-SHELL", "pgrep -f periphery >/dev/null || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 5
       start_period: 15s
+
 volumes:
   komodo_mongo_data:
     external: true
@@ -110,3 +117,5 @@ networks:
   komodo_net:
     external: true
     name: komodo_net
+  gitea_net:
+    external: true

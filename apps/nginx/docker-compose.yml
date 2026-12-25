@@ -8,8 +8,7 @@ services:
     ports:
       - "127.0.0.1:443:443"
     volumes:
-      - nginx_etc:/etc/nginx
-      - ./certs:/etc/nginx/ssl:ro
+      - ${HOST_DIR:-.}/certs:/etc/nginx/ssl:ro
     networks:
       wireguard:
         ipv4_address: "${NGINX_WG_IP:-172.32.0.20}"
@@ -17,9 +16,6 @@ services:
       gitea:
       vault:
       komodo:
-
-volumes:
-  nginx_etc:
 
 networks:
   wireguard:
