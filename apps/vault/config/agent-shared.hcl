@@ -33,3 +33,9 @@ template {
   destination = "/run/komodo/.env"
   perms       = 0600
 }
+
+template {
+  source      = "/etc/vault/templates/keycloak.env.ctmpl"
+  destination = "/run/keycloak/.env"
+  perms       = 0600
+}

@@ -5,3 +5,7 @@ path "secret/data/gitea" {
 path "secret/data/komodo" {
   capabilities = ["read"]
 }
+
+path "secret/data/keycloak" {
+  capabilities = ["read"]
+}

@@ -90,6 +90,7 @@ services:
       - vault_agent_tmpfs:/run/vault-agent
       - render_gitea:/run/gitea
       - render_komodo:/run/komodo
+      - render_keycloak:/run/keycloak
     networks:
       - vault
       - default
@@ -101,6 +102,7 @@ volumes:
   vault_agent_tmpfs: { <<: *tmpfs, name: agent_tmpfs }
   render_gitea: { <<: *tmpfs, name: render_gitea }
   render_komodo: { <<: *tmpfs, name: render_komodo }
+  render_keycloak: { <<: *tmpfs, name: render_keycloak }
 
 networks:
   vault:
