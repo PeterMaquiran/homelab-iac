@@ -16,6 +16,7 @@ services:
       gitea:
       vault:
       komodo:
+      keycloak:
 
 networks:
   wireguard:
@@ -33,3 +34,6 @@ networks:
   komodo:
     external: true
     name: komodo_net
+  keycloak:
+    external: true
+    name: keycloak_net
