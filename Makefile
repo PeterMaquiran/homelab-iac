@@ -33,6 +33,7 @@ up:
 	@$(MAKE) -C apps/gitea up
 	@$(MAKE) -C apps/komodo up
 	@$(MAKE) -C apps/nginx up
+	@$(MAKE) -C apps/keycloak up
 
 purge:
 	@$(MAKE) -C apps/kms purge
@@ -40,6 +41,7 @@ purge:
 	@$(MAKE) -C apps/gitea purge
 	@$(MAKE) -C apps/komodo purge
 	@$(MAKE) -C apps/nginx purge
+	@$(MAKE) -C apps/keycloak purge
 
 down:
 	@$(MAKE) -C apps/kms down
@@ -47,6 +49,7 @@ down:
 	@$(MAKE) -C apps/gitea down
 	@$(MAKE) -C apps/komodo down
 	@$(MAKE) -C apps/nginx down
+	@$(MAKE) -C apps/keycloak down
 
 test-e2e: ## throwaway E2E: KMS -> seal_token -> Vault -> vault-agent check -> destroy
 	@ansible-playbook tests/e2e-vault.yml
