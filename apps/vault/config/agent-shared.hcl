@@ -37,5 +37,5 @@ template {
 template {
   source      = "/etc/vault/templates/keycloak.env.ctmpl"
   destination = "/run/keycloak/.env"
-  perms       = 0600
+  perms       = 0640
 }
