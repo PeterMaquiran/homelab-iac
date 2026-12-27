@@ -56,6 +56,7 @@ services:
     networks:
       komodo_net:
         ipv4_address: "${KOMODO_IP:-172.34.0.21}"
+      gitea_net:
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9120/ >/dev/null || wget -qO- http://127.0.0.1:9120/ >/dev/null"]
       interval: 10s
@@ -88,7 +89,6 @@ services:
       - ./scripts/entrypoint-env.sh:/entrypoint-env.sh:ro
     networks:
       - komodo_net
-      - gitea_net
     healthcheck:
       test: ["CMD-SHELL", "pgrep -f periphery >/dev/null || exit 1"]
       interval: 15s

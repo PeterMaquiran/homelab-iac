@@ -4,6 +4,7 @@ gitea_validate_certs: false
 gitea_env_file: "{{ lookup('env', 'GITEA_ENV_FILE') | default('/run/vault-env/.env', true) }}"
 gitea_admin_user: "gitea_admin"
 gitea_tokens_env_file: "{{ lookup('env', 'GITEA_TOKENS_FILE') | default('/dev/shm/gitea-ansible/gitea_issued_tokens.env', true) }}"
+gitea_sync_force: "true"
 
 gitea_organizations:
   - name: "homelab"
@@ -42,13 +43,13 @@ gitea_organizations:
         description: "Manage the infrastructure"
         permission: "write"
         includes_all_repositories: false
-        repos: ["gitea", "komodo", "nginx", "vault", "wireguard"]
+        repos: ["gitea", "komodo", "nginx", "vault"]
 
       - name: "reviewers"
         description: "Read-only review of infrastructure"
         permission: "read"
         includes_all_repositories: false
-        repos: ["gitea", "komodo", "nginx", "vault", "wireguard"]
+        repos: ["gitea", "komodo", "nginx", "vault"]
 
 # Teams to delete, and people to cut off now (Gitea usernames)
 gitea_removed_teams: []

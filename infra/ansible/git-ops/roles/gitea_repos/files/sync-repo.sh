@@ -6,7 +6,7 @@ case "$REL_PATH" in
   . | ./) SRC="$BASE_DIR/$REPO_NAME" ;;
   *) SRC="$BASE_DIR/${REL_PATH#./}" ;;
 esac
-if [ ! -d "$SRC" ]; then echo "SKIPPED: no folder $SRC"; exit 0; fi
+test -d "$SRC" || { echo "Missing source directory: $SRC" >&2; exit 1; }
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
@@ -49,11 +49,8 @@ else
 fi
 
 find "$WORK" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
-# Only files tracked by Git are copied, so ignored keys and data stay behind
-git -C "$SRC" -c safe.directory='*' ls-files -z >"$TMP/files"
-test -s "$TMP/files" || { echo "No tracked files in $SRC; commit them first" >&2; exit 1; }
-tar -C "$SRC" --null -T "$TMP/files" -cf - | tar -C "$WORK" -xf -
-git -C "$WORK" add -A -f
+tar -C "$SRC" --exclude=.git --exclude=.env --exclude=.secrets -cf - . | tar -C "$WORK" -xf -
+git -C "$WORK" add -A
 
 if ! git -C "$WORK" diff --cached --quiet; then
   git -C "$WORK" commit -qm "chore($REPO_NAME): sync homelab service"

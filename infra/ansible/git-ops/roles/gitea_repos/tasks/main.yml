@@ -53,7 +53,7 @@
     GIT_CONFIG_COUNT: "1"
     GIT_CONFIG_KEY_0: "credential.helper"
     GIT_CONFIG_VALUE_0: ""
-    GIT_SSL_NO_VERIFY: "true"
+    GIT_SSL_NO_VERIFY: "{{ 'false' if (gitea_validate_certs | bool) else 'true' }}"
     GITEA_USER: "{{ gitea_admin_user }}"
     GITEA_SECRET: "{{ gitea_git_secret }}"
     BASE_DIR: "{{ gitea_source_base_dir }}"
@@ -61,7 +61,8 @@
     REL_PATH: "{{ item.source_path | default(item.komodo.path | default('.')) }}"
     BRANCH: "{{ item.branch }}"
     REMOTE_URL: "{{ gitea_url }}/{{ item.org }}/{{ item.name }}.git"
-    FORCE: "{{ gitea_sync_force | bool | string | lower }}"
+    FORCE: "{{ true }}"
+    INIT_IF_MISSING: "{{ item.init_if_missing | default(gitea_sync_init_if_missing | default(false)) | bool | string | lower }}"
   register: sync_res
   changed_when: "'CHANGED' in sync_res.stdout"
   when: gitea_repos_push_content | bool
