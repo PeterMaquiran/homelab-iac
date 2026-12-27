@@ -35,10 +35,7 @@ jobs:
           docker compose version
 
       - name: Create Docker networks
-        working-directory: infra/network
-        run: |
-          chmod +x ./manage.sh
-          ./manage.sh up
+        run: make network-up
 
       - name: Run E2E KMS, Vault, and Vault Agent test
         env:
@@ -52,6 +49,4 @@ jobs:
           docker rm -f vault-agent vault vault-kms 2>/dev/null || true
           docker volume rm -f vault_seal_token 2>/dev/null || true
           docker network rm kms_kms_net 2>/dev/null || true
-          if [ -x infra/network/manage.sh ]; then
-            (cd infra/network && ./manage.sh down) 2>/dev/null || true
-          fi
+          make network-down 2>/dev/null || true
