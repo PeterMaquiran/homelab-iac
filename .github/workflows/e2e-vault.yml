@@ -36,7 +36,7 @@ jobs:
       - name: Run E2E KMS, Vault, and Vault Agent test
         env:
           ANSIBLE_FORCE_COLOR: "0"
-          ANSIBLE_STDOUT_CALLBACK: yaml
+          ANSIBLE_CONFIG: tests/ansible.cfg
         run: make test-e2e
 
       - name: Cleanup leftover containers, networks, and volumes
