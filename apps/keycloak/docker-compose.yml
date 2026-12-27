@@ -1,0 +1,44 @@
+services:
+  keycloak-db:
+    image: postgres:16-alpine
+    container_name: keycloak-db
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "-ec", "set -a; . /run/secrets/.env; exec docker-entrypoint.sh postgres"]
+    volumes:
+      - keycloak_pgdata:/var/lib/postgresql/data
+      - render_keycloak:/run/secrets:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-q", "-h", "127.0.0.1"]
+      interval: 5s
+      retries: 10
+    networks: [keycloak_net]
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    container_name: keycloak
+    restart: unless-stopped
+    depends_on:
+      keycloak-db:
+        condition: service_healthy
+    entrypoint: ["/bin/bash", "-ec", "set -a; . /run/secrets/.env; exec /opt/keycloak/bin/kc.sh start --import-realm"]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL_HOST: keycloak-db
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_PROXY_HEADERS: xforwarded
+      KC_HTTP_ENABLED: "true"
+    volumes:
+      - ./realm-export.json:/opt/keycloak/data/import/realm-export.json:ro
+      - render_keycloak:/run/secrets:ro
+    networks:
+      keycloak_net:
+        ipv4_address: 172.36.0.3
+
+volumes:
+  keycloak_pgdata:
+  render_keycloak:
+    external: true
+
+networks:
+  keycloak_net:
+    external: true

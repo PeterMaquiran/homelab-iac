@@ -1,0 +1,273 @@
+{
+  "realm": "infra",
+  "displayName": "Infra & Homelab SSO",
+  "enabled": true,
+  "rememberMe": true,
+  "bruteForceProtected": true,
+  "failureFactor": 5,
+  "ssoSessionIdleTimeout": 43200,
+  "ssoSessionMaxLifespan": 86400,
+  "ssoSessionIdleTimeoutRememberMe": 1209600,
+  "ssoSessionMaxLifespanRememberMe": 2592000,
+  "offlineSessionMaxLifespanEnabled": true,
+  "revokeRefreshToken": true,
+  "roles": {
+    "realm": [
+      {
+        "name": "infra-admin",
+        "description": "Full platform and infrastructure access"
+      },
+      {
+        "name": "infra-operator",
+        "description": "Read and operate access across infrastructure services"
+      },
+      {
+        "name": "infra-user",
+        "description": "Standard authenticated user"
+      }
+    ],
+    "client": {
+      "gitea": [
+        {
+          "name": "access"
+        }
+      ],
+      "komodo": [
+        {
+          "name": "access"
+        }
+      ]
+    }
+  },
+  "groups": [
+    {
+      "name": "platform-admins",
+      "realmRoles": [
+        "infra-admin"
+      ],
+      "clientRoles": {
+        "gitea": [
+          "access"
+        ],
+        "komodo": [
+          "access"
+        ]
+      }
+    },
+    {
+      "name": "user-admins"
+    },
+    {
+      "name": "security",
+      "realmRoles": [
+        "infra-operator"
+      ],
+      "clientRoles": {
+        "gitea": [
+          "access"
+        ],
+        "komodo": [
+          "access"
+        ]
+      }
+    },
+    {
+      "name": "engineering",
+      "realmRoles": [
+        "infra-user"
+      ],
+      "clientRoles": {
+        "gitea": [
+          "access"
+        ]
+      },
+      "subGroups": [
+        {
+          "name": "developers",
+          "subGroups": [
+            {
+              "name": "tech-leads",
+              "realmRoles": [
+                "infra-operator"
+              ],
+              "clientRoles": {
+                "komodo": [
+                  "access"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "qa"
+        },
+        {
+          "name": "sre",
+          "realmRoles": [
+            "infra-operator"
+          ],
+          "clientRoles": {
+            "komodo": [
+              "access"
+            ]
+          }
+        },
+        {
+          "name": "devops",
+          "realmRoles": [
+            "infra-operator"
+          ],
+          "clientRoles": {
+            "komodo": [
+              "access"
+            ]
+          }
+        },
+        {
+          "name": "data"
+        }
+      ]
+    },
+    {
+      "name": "product",
+      "realmRoles": [
+        "infra-user"
+      ]
+    },
+    {
+      "name": "operations",
+      "realmRoles": [
+        "infra-user"
+      ]
+    },
+    {
+      "name": "external",
+      "realmRoles": [
+        "infra-user"
+      ],
+      "clientRoles": {
+        "gitea": [
+          "access"
+        ]
+      },
+      "subGroups": [
+        {
+          "name": "contractors"
+        },
+        {
+          "name": "auditors"
+        }
+      ]
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "gitea",
+      "name": "Gitea Git",
+      "enabled": true,
+      "secret": "${GITEA_OIDC_CLIENT_SECRET}",
+      "directAccessGrantsEnabled": false,
+      "redirectUris": [
+        "https://git.vpn.lan/user/oauth2/keycloak/callback",
+        "https://git.tvone.ao/user/oauth2/keycloak/callback"
+      ],
+      "attributes": {
+        "post.logout.redirect.uris": "https://git.vpn.lan/*##https://git.tvone.ao/*"
+      },
+      "protocolMappers": [
+        {
+          "name": "groups",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "config": {
+            "claim.name": "groups",
+            "full.path": "true",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        },
+        {
+          "name": "gitea-roles",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-client-role-mapper",
+          "config": {
+            "usermodel.clientRoleMapping.clientId": "gitea",
+            "claim.name": "gitea_roles",
+            "jsonType.label": "String",
+            "multivalued": "true",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "komodo",
+      "name": "Komodo GitOps",
+      "enabled": true,
+      "secret": "${KOMODO_OIDC_CLIENT_SECRET}",
+      "directAccessGrantsEnabled": false,
+      "redirectUris": [
+        "https://komodo.vpn.lan/*",
+        "https://komodo.tvone.ao/*"
+      ],
+      "attributes": {
+        "post.logout.redirect.uris": "+"
+      },
+      "protocolMappers": [
+        {
+          "name": "groups",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "config": {
+            "claim.name": "groups",
+            "full.path": "true",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "infra-admin",
+      "email": "admin@vpn.lan",
+      "firstName": "Infra",
+      "lastName": "Admin",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${KEYCLOAK_DEFAULT_USER_PASSWORD}",
+          "temporary": true
+        }
+      ],
+      "groups": [
+        "/platform-admins"
+      ]
+    },
+    {
+      "username": "peter.maquiran",
+      "email": "maquiranpeter29@gmail.com",
+      "firstName": "Peter",
+      "lastName": "Maquiran",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${KEYCLOAK_DEFAULT_USER_PASSWORD}",
+          "temporary": true
+        }
+      ],
+      "groups": [
+        "/engineering/devops"
+      ]
+    }
+  ]
+}
