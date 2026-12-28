@@ -1,0 +1,148 @@
+services:
+  alloy:
+    image: grafana/alloy:latest
+    container_name: alloy
+    restart: unless-stopped
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
+    ports:
+      - "12345:12345"   # Optional: Alloy UI / debug (remove if only internal)
+      - "4317:4317"     # OTLP gRPC
+      - "4318:4318"     # OTLP HTTP
+    volumes:
+      - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - alloy-data:/var/lib/alloy/data
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      observability_net:
+        ipv4_address: 172.35.0.6
+    depends_on:
+      - loki
+      - zipkin
+
+  grafana:
+    image: grafana/grafana:13.4.0-slim
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER__FILE: /run/secrets/grafana/admin_user
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana/admin_password
+      GF_USERS_ALLOW_SIGN_UP: "${GF_USERS_ALLOW_SIGN_UP}"
+      GF_SERVER_DOMAIN: ${GRAFANA_DOMAIN}
+      DOMAIN: ${DOMAIN}
+      GF_SERVER_ROOT_URL: ${GF_SERVER_ROOT_URL}
+      GF_SECURITY_CSRF_TRUSTED_ORIGINS: ${GRAFANA_DOMAIN}
+    volumes:
+      - render_observability:/run/secrets:ro
+      - grafana-data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+    networks:
+      observability_net:
+        ipv4_address: 172.35.0.3
+    depends_on:
+      - loki
+      - zipkin
+      - alloy
+
+  loki:
+    image: grafana/loki:3.7.11
+    container_name: loki
+    restart: unless-stopped
+    command: -config.file=/etc/loki/local-config.yaml
+    volumes:
+      - ./loki/loki-config.yaml:/etc/loki/local-config.yaml:ro
+      - loki-data:/loki
+    networks:
+      observability_net:
+        ipv4_address: 172.35.0.4
+
+  zipkin:
+    image: openzipkin/zipkin:3.6.1
+    container_name: zipkin
+    restart: unless-stopped
+    environment:
+      - STORAGE_TYPE=mem
+    networks:
+      observability_net:
+        ipv4_address: 172.35.0.5
+
+  uptime-kuma:
+    image: louislam/uptime-kuma:2
+    container_name: uptime-kuma
+    restart: unless-stopped
+    volumes:
+      - uptime-kuma-data:/app/data
+    networks:
+      - observability_net
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:3001').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))\""]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  uptime-kuma-seed:
+    build:
+      context: ./kuma/
+      dockerfile: Dockerfile
+    container_name: uptime-kuma-seed
+    profiles: ["seed"]
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    depends_on:
+      uptime-kuma:
+        condition: service_healthy
+    volumes:
+      - ./kuma/uptime-kuma-monitors.yaml:/seed/monitors.yaml:ro
+      - render_observability:/run/secrets:ro
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    environment:
+      MONITORS_FILE: /seed/monitors.yaml
+      KUMA_URL: http://uptime-kuma:3001
+      UK_ADMIN_USERNAME_FILE: /run/secrets/uptime-kuma/admin_user
+      UK_ADMIN_PASSWORD_FILE: /run/secrets/uptime-kuma/admin_password
+    networks:
+      - observability_net
+
+  ntfy:
+    image: binwiederhier/ntfy:v2.39.0
+    container_name: ntfy
+    restart: unless-stopped
+    command: ["serve"]
+    environment:
+      TZ: Africa/Luanda
+      NTFY_BASE_URL: https://notify.tvone.ao
+      NTFY_CACHE_FILE: /var/cache/ntfy/cache.db
+      NTFY_ENABLE_LOGIN: "false"   # Nginx auth comes later; tighten before public exposure
+    volumes:
+      - ntfy-cache:/var/cache/ntfy
+      - ntfy-config:/etc/ntfy
+    networks:
+      observability_net:
+        ipv4_address: 172.35.0.7
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:80/v1/health >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  alloy-data:
+  loki-data:
+  grafana-data:
+  uptime-kuma-data:
+  ntfy-cache:
+  ntfy-config:
+  render_observability:
+    external: true
+    name: render_observability
+
+networks:
+  observability_net:
+    external: true
+    name: observability_net

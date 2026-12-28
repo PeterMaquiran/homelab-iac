@@ -1,0 +1,59 @@
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: vault-agent-permissions
+    folder: Observability
+    interval: 1m
+    rules:
+      - uid: vault_agent_permission_denied
+        title: Vault Agent permission or secret read error
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: loki
+            model:
+              expr: 'sum by (container) (count_over_time({container="vault-agent"} |~ `(?i)(permission denied|status code: 403|code: 403|missing client token|invalid certificate|error rendering|failed to render)` [5m]))'
+              queryType: range
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator:
+                    params: [0]
+                    type: gt
+                  operator:
+                    type: AND
+                  reducer:
+                    type: last
+              expression: A
+              reducer: last
+              refId: B
+              type: reduce
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator:
+                    params: [0]
+                    type: gt
+                  operator:
+                    type: AND
+                  reducer:
+                    type: last
+              expression: B
+              refId: C
+              type: threshold
+        noDataState: OK
+        execErrState: Error
+        for: 1m
+        annotations:
+          summary: "Vault Agent failed to read or render a secret"
+          description: "Detected permission/auth or template rendering errors in vault-agent logs over the last 5m."
+        labels:
+          severity: critical
+          service: vault-agent

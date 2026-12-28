@@ -1,0 +1,59 @@
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: nginx-upstream-dns
+    folder: Observability
+    interval: 1m
+    rules:
+      - uid: nginx_upstream_dns_unresolved
+        title: Nginx upstream DNS resolution failed
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: loki
+            model:
+              expr: 'sum by (container) (count_over_time({container="nginx"} |~ `could not be resolved|Host not found` [5m]))'
+              queryType: range
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator:
+                    params: [0]
+                    type: gt
+                  operator:
+                    type: AND
+                  reducer:
+                    type: last
+              expression: A
+              reducer: last
+              refId: B
+              type: reduce
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator:
+                    params: [0]
+                    type: gt
+                  operator:
+                    type: AND
+                  reducer:
+                    type: last
+              expression: B
+              refId: C
+              type: threshold
+        noDataState: OK
+        execErrState: Error
+        for: 1m
+        annotations:
+          summary: "Nginx failed to resolve an upstream hostname"
+          description: "Detected DNS resolution errors in nginx logs over the last 5m (keycloak / komodo-core or similar upstream)."
+        labels:
+          severity: critical
+          service: nginx

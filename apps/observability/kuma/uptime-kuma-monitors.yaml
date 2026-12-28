@@ -1,0 +1,303 @@
+# Monitors applied to Uptime Kuma (status.tvone.ao).
+# Checks run from the uptime-kuma container on observability_net (and/or
+# tls-net / internal-network if attached).
+
+defaults:
+  interval: 60
+  retryInterval: 60
+  maxretries: 3
+
+# Channels attached to groups. A check inside a group has none of its own,
+# so a down check alerts once for the group.
+notifications:
+  - name: status email
+    type: smtp
+    smtpHost: stalwart
+    smtpPort: 25
+    smtpSecure: false
+    smtpIgnoreTLSError: true
+    smtpFrom: status@tvone.ao
+    smtpTo: peter@tvone.ao
+  - name: status webhook
+    type: webhook
+    webhookURL: http://ntfy:80/kuma-alerts
+    webhookContentType: json
+    test: false
+
+groups:
+  - name: Sites
+    notifications:
+      - status email
+      - status webhook
+  - name: Data
+    notifications:
+      - status email
+      - status webhook
+  - name: Observability
+    notifications:
+      - status email
+      - status webhook
+  - name: Platform
+    notifications:
+      - status email
+      - status webhook
+
+monitors:
+  # --- sites (tls-net, unless noted) ---
+  - name: tvone.ao
+    type: http
+    group: Sites
+    url: http://tvone-app:3000
+    accepted_statuscodes: ["200-299", "300-399"]
+  - name: api.tvone.ao
+    type: http
+    group: Sites
+    url: https://api.tvone.ao/api
+    accepted_statuscodes: ["200-299", "300-399"]
+  - name: portfolio
+    type: http
+    group: Sites
+    url: http://portfolio-app:3000
+    accepted_statuscodes: ["200-299", "300-399"]
+  - name: portainer
+    type: http
+    group: Sites
+    url: http://portainer:9000
+    accepted_statuscodes: ["200-299", "300-399"]
+  - name: registry
+    type: http
+    group: Sites
+    url: http://registry:5000/v2/
+    accepted_statuscodes: ["200-299", "401"]
+  - name: registry-ui
+    type: http
+    group: Sites
+    url: http://registry-ui:80
+    accepted_statuscodes: ["200-299", "300-399"]
+  - name: keycloak
+    type: http
+    group: Sites
+    url: http://keycloak:8080/realms/master
+  - name: gitea
+    type: http
+    group: Sites
+    url: http://gitea:3000
+    accepted_statuscodes: ["200-299", "300-399"]
+  - name: drone
+    type: http
+    group: Sites
+    url: http://drone:80
+    accepted_statuscodes: ["200-299", "300-399"]
+  - name: headscale
+    type: http
+    group: Sites
+    url: http://headscale:8080/health
+  - name: headplane
+    type: http
+    group: Sites
+    url: http://headplane:3000/admin/
+    accepted_statuscodes: ["200-299", "300-399"]
+  - name: defguard
+    type: http
+    group: Sites
+    url: http://defguard-core:8000
+    accepted_statuscodes: ["200-299", "300-399"]
+  - name: defguard-edge
+    type: http
+    group: Sites
+    url: http://defguard-edge:8080
+    accepted_statuscodes: ["200-299", "300-399"]
+  - name: netbird-dashboard
+    type: http
+    group: Sites
+    url: http://netbird-dashboard:80
+    accepted_statuscodes: ["200-299", "300-399"]
+  # Combined server /health. Relay listeners are empty, so the live reply is 503.
+  - name: netbird-server
+    type: http
+    group: Sites
+    url: http://netbird-server:9000/health
+    accepted_statuscodes: ["200-299", "503"]
+  - name: mirotalk
+    type: http
+    group: Sites
+    url: http://mirotalk:3000
+    accepted_statuscodes: ["200-299", "300-399"]
+  - name: vaultwarden
+    type: http
+    group: Sites
+    url: http://vaultwarden:80/alive
+  - name: vaultwarden-keycloak
+    type: http
+    group: Sites
+    url: http://vaultwarden-keycloak:80/alive
+  - name: actualbudget
+    type: http
+    group: Sites
+    url: http://actualbudget:5006/
+    accepted_statuscodes: ["200-299", "300-399"]
+  - name: nextcloud
+    type: http
+    group: Sites
+    url: http://nextcloud:80/status.php
+    accepted_statuscodes: ["200-299"]
+  - name: authelia
+    type: http
+    group: Sites
+    url: http://authelia:9091/api/health
+  - name: ente-auth
+    type: http
+    group: Sites
+    url: http://ente-web:3003
+    accepted_statuscodes: ["200-299", "300-399"]
+  - name: ente-museum
+    type: http
+    group: Sites
+    url: http://ente-museum:8080/ping
+  - name: stalwart
+    type: http
+    group: Sites
+    url: http://stalwart:8080/healthz/live
+    headers:
+      X-Forwarded-For: 127.0.0.1
+  - name: bulwark
+    type: http
+    group: Sites
+    url: http://bulwark:8080
+    accepted_statuscodes: ["200-299", "300-399"]
+  - name: nginx
+    type: http
+    group: Sites
+    url: http://nginx-proxy:80
+    accepted_statuscodes: ["200-299", "300-399"]
+
+  # --- data (internal-network) ---
+  - name: postgres
+    type: port
+    group: Data
+    hostname: postgres
+    port: 5432
+  - name: pgadmin
+    type: http
+    group: Data
+    url: http://pgadmin:80
+    accepted_statuscodes: ["200-299", "300-399"]
+  - name: redis
+    type: port
+    group: Data
+    hostname: redis
+    port: 6379
+  - name: redis-insight
+    type: http
+    group: Data
+    url: http://redis-insight:5540
+    accepted_statuscodes: ["200-299", "300-399"]
+  - name: rabbitmq
+    type: http
+    group: Data
+    url: http://rabbitmq:15672
+    accepted_statuscodes: ["200-299", "300-399"]
+  - name: minio
+    type: http
+    group: Data
+    url: http://minio:9000/minio/health/live
+  - name: imgproxy
+    type: http
+    group: Data
+    url: http://imgproxy:8080/health
+  - name: vault
+    type: http
+    group: Data
+    url: https://vault:8200/v1/sys/health
+    ignoreTls: true
+    accepted_statuscodes: ["200-299", "429", "473"]
+  - name: defguard-db
+    type: port
+    group: Data
+    hostname: defguard-db
+    port: 5432
+
+  # --- observability ---
+  - name: grafana
+    type: http
+    group: Observability
+    url: http://grafana:3000/api/health
+  - name: loki
+    type: http
+    group: Observability
+    url: http://loki:3100/ready
+  - name: prometheus
+    type: http
+    group: Observability
+    url: http://prometheus:9090/-/healthy
+  - name: zipkin
+    type: http
+    group: Observability
+    url: http://zipkin:9411/health
+  - name: node-exporter
+    type: http
+    group: Observability
+    url: http://node-exporter:9100/metrics
+  - name: cadvisor
+    type: http
+    group: Observability
+    url: http://cadvisor:8080/healthz
+  - name: collector
+    type: http
+    group: Observability
+    url: http://collector:9464/metrics
+  - name: ntfy
+    type: http
+    group: Observability
+    url: http://ntfy:80/v1/health
+
+  # --- platform ---
+  - name: wireguard
+    type: ping
+    group: Platform
+    hostname: wireguard
+  - name: coturn
+    type: port
+    group: Platform
+    hostname: coturn
+    port: 3479
+  - name: rustdesk-hbbs
+    type: port
+    group: Platform
+    hostname: rustdesk-hbbs
+    port: 21118
+  - name: rustdesk-hbbr
+    type: port
+    group: Platform
+    hostname: rustdesk-hbbr
+    port: 21119
+  - name: tvone-socket
+    type: port
+    group: Platform
+    hostname: nextjs-app-socket-worker
+    port: 3002
+  - name: docker-socket-api
+    type: port
+    group: Platform
+    hostname: docker-socket-api
+    port: 3000
+  - name: defguard-gateway
+    type: port
+    group: Platform
+    hostname: defguard-gateway
+    port: 55003
+  - name: crowdsec
+    type: http
+    group: Platform
+    url: http://crowdsec:8080/health
+    accepted_statuscodes: ["200-299", "401"]
+  - name: crowdsec-nginx-bouncer
+    type: port
+    group: Platform
+    hostname: crowdsec-nginx-bouncer
+    port: 8080
+  - name: crowdsec-web-ui
+    type: http
+    group: Platform
+    url: http://crowdsec-web-ui:3000
+    accepted_statuscodes: ["200-299", "300-399"]

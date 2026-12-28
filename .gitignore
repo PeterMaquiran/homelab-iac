@@ -14,3 +14,5 @@ apps/*/.git
 *.crt
 *.keyapps/gitea/
 apps/gitea/
+apps/*/.env
+apps/*/.local

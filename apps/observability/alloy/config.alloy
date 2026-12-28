@@ -1,0 +1,100 @@
+// ---------------------------------------------------------------------------
+// 1. OTLP Receiver (Logs + Traces)
+// ---------------------------------------------------------------------------
+otelcol.receiver.otlp "default" {
+  grpc {
+    endpoint = "0.0.0.0:4317"
+  }
+
+  http {
+    endpoint = "0.0.0.0:4318"
+  }
+
+  output {
+    logs   = [otelcol.processor.batch.default.input]
+    traces = [otelcol.processor.batch.default.input]
+  }
+}
+
+otelcol.processor.batch "default" {
+  output {
+    logs = [otelcol.exporter.loki.default.input]
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 2. Loki Writer & OTLP -> Loki Bridge
+// ---------------------------------------------------------------------------
+loki.write "default" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+
+  external_labels = {
+    collector = "alloy",
+  }
+}
+
+otelcol.exporter.loki "default" {
+  forward_to = [loki.write.default.receiver]
+}
+
+// ---------------------------------------------------------------------------
+// 3. Docker Container Log Discovery & Collection (All Containers)
+// ---------------------------------------------------------------------------
+discovery.docker "containers" {
+  host = "unix:///var/run/docker.sock"
+}
+
+loki.relabel "containers" {
+  forward_to = [loki.write.default.receiver]
+
+  // Clean leading slash from Docker container names
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+  }
+
+  // Optional: uncomment to drop alloy/loki logs and avoid feedback loops
+  // rule {
+  //   source_labels = ["container"]
+  //   regex         = "^(alloy|loki)$"
+  //   action        = "drop"
+  // }
+
+  // stdout vs stderr
+  rule {
+    source_labels = ["__meta_docker_container_log_stream"]
+    target_label  = "stream"
+  }
+
+  // Compose project name
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+    target_label  = "compose_project"
+  }
+
+  // Align service_name with your datasources.yaml tracesToLogsV2 mapping
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service_name"
+  }
+}
+
+loki.source.docker "containers" {
+  host          = "unix:///var/run/docker.sock"
+  targets       = discovery.docker.containers.targets
+  forward_to    = [loki.relabel.containers.receiver]
+  relabel_rules = loki.relabel.containers.rules
+}
+
+// ---------------------------------------------------------------------------
+// 4. Optional: Self-Telemetry (Alloy metrics)
+// ---------------------------------------------------------------------------
+prometheus.exporter.self "alloy" {}
+
+prometheus.scrape "alloy" {
+  targets    = prometheus.exporter.self.alloy.targets
+  forward_to = []
+}

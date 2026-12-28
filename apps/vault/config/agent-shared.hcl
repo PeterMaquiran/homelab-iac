@@ -39,3 +39,47 @@ template {
   destination = "/run/keycloak/.env"
   perms       = 0640
 }
+
+template {
+  destination          = "/run/observability/grafana/admin_user"
+  perms                = "0440"
+  error_on_missing_key = true
+  contents             = <<-EOF
+    {{- with secret "secret/data/observability" -}}
+    {{ .Data.data.grafana_admin_user }}
+    {{- end -}}
+  EOF
+}
+
+template {
+  destination          = "/run/observability/grafana/admin_password"
+  perms                = "0440"
+  error_on_missing_key = true
+  contents             = <<-EOF
+    {{- with secret "secret/data/observability" -}}
+    {{ .Data.data.grafana_admin_password }}
+    {{- end -}}
+  EOF
+}
+
+template {
+  destination          = "/run/observability/uptime-kuma/admin_user"
+  perms                = "0440"
+  error_on_missing_key = true
+  contents             = <<-EOF
+    {{- with secret "secret/data/observability" -}}
+    {{ .Data.data.kuma_admin_user }}
+    {{- end -}}
+  EOF
+}
+
+template {
+  destination          = "/run/observability/uptime-kuma/admin_password"
+  perms                = "0440"
+  error_on_missing_key = true
+  contents             = <<-EOF
+    {{- with secret "secret/data/observability" -}}
+    {{ .Data.data.kuma_admin_password }}
+    {{- end -}}
+  EOF
+}

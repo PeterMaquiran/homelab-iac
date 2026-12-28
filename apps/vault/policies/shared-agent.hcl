@@ -9,3 +9,7 @@ path "secret/data/komodo" {
 path "secret/data/keycloak" {
   capabilities = ["read"]
 }
+
+path "secret/data/observability" {
+  capabilities = ["read"]
+}

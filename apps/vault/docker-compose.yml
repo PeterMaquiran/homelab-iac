@@ -91,6 +91,7 @@ services:
       - render_gitea:/run/gitea
       - render_komodo:/run/komodo
       - render_keycloak:/run/keycloak
+      - render_observability:/run/observability
     networks:
       - vault
       - default
@@ -103,6 +104,7 @@ volumes:
   render_gitea: { <<: *tmpfs, name: render_gitea }
   render_komodo: { <<: *tmpfs, name: render_komodo }
   render_keycloak: { <<: *tmpfs, name: render_keycloak }
+  render_observability: { <<: *tmpfs, name: render_observability }
 
 networks:
   vault:

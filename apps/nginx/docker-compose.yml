@@ -17,6 +17,7 @@ services:
       vault:
       komodo:
       keycloak:
+      observability_net:
 
 networks:
   wireguard:
@@ -37,3 +38,6 @@ networks:
   keycloak:
     external: true
     name: keycloak_net
+  observability_net:
+    external: true
+    name: observability_net
