@@ -64,7 +64,7 @@
       permission: "{{ item.1.permission | default('read') }}"
       can_create_org_repo: "{{ item.1.can_create_org_repo | default(false) }}"
       includes_all_repositories: "{{ item.1.includes_all_repositories | default(true) }}"
-      units: ["repo.code", "repo.issues", "repo.pulls"]
+      units: "{{ item.1.units | default(['repo.code', 'repo.issues', 'repo.pulls' , 'repo.actions']) }}"
     status_code: [201]
   vars:
     org_entry: "{{ org_teams_res.results | selectattr('item.name', 'equalto', item.0.name) | first }}"

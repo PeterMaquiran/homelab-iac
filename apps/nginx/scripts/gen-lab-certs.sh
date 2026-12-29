@@ -3,7 +3,7 @@ set -euo pipefail
 
 SSL_DIR="${NGINX_SSL_DIR:-./certs}"
 BASE_DOMAIN="${NGINX_BASE_DOMAIN:-test.lan}"
-SUBDOMAINS_RAW="${NGINX_SUBDOMAINS:-gitea komodo}"
+SUBDOMAINS_RAW="${NGINX_SUBDOMAINS:-gitea komodo auth grafana kuma ntfy zipkin alloy}"
 DAYS="${NGINX_CERT_DAYS:-825}"
 FORCE="${FORCE:-0}"
 

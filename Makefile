@@ -26,7 +26,6 @@ seed: ## seed KV v2 from app/*/.env.seed (or .env.example fallback) via Ansible
 		ansible-playbook playbooks/seed-vault.yml; \
 	fi
 
-
 up:
 	@$(MAKE) -C apps/kms up
 	@$(MAKE) -C apps/vault up
@@ -42,6 +41,7 @@ purge:
 	@$(MAKE) -C apps/komodo purge
 	@$(MAKE) -C apps/nginx purge
 	@$(MAKE) -C apps/keycloak purge
+	@$(MAKE) -C apps/observability purge
 
 down:
 	@$(MAKE) -C apps/kms down

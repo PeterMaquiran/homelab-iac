@@ -17,7 +17,12 @@ gitea_organizations:
         permission: "write"
         can_create_org_repo: true
         includes_all_repositories: true
-        members: []
+        members: ["infra-admin"]
+        units: # by default it has the 4 units
+          - "repo.code"
+          - "repo.issues"
+          - "repo.pulls"
+          - "repo.actions"
 
       - name: "automation-readers"
         description: "Read-only pull access for Komodo"

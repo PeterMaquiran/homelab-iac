@@ -168,11 +168,11 @@
       "secret": "${GITEA_OIDC_CLIENT_SECRET}",
       "directAccessGrantsEnabled": false,
       "redirectUris": [
-        "https://git.vpn.lan/user/oauth2/keycloak/callback",
-        "https://git.tvone.ao/user/oauth2/keycloak/callback"
+        "https://gitea.test.lan/user/oauth2/keycloak/callback",
+        "https://gitea.tvone.ao/user/oauth2/keycloak/callback"
       ],
       "attributes": {
-        "post.logout.redirect.uris": "https://git.vpn.lan/*##https://git.tvone.ao/*"
+        "post.logout.redirect.uris": "https://gitea.test.lan/*##https://gitea.tvone.ao/*"
       },
       "protocolMappers": [
         {
@@ -207,10 +207,10 @@
       "clientId": "komodo",
       "name": "Komodo GitOps",
       "enabled": true,
-      "secret": "${KOMODO_OIDC_CLIENT_SECRET}",
+      "secret": "${PD_KOMODO_OIDC_CLIENT_SECRET}",
       "directAccessGrantsEnabled": false,
       "redirectUris": [
-        "https://komodo.vpn.lan/*",
+        "https://komodo.test.lan/*",
         "https://komodo.tvone.ao/*"
       ],
       "attributes": {
@@ -235,7 +235,7 @@
   "users": [
     {
       "username": "infra-admin",
-      "email": "admin@vpn.lan",
+      "email": "admin@test.lan",
       "firstName": "Infra",
       "lastName": "Admin",
       "enabled": true,
@@ -266,7 +266,8 @@
         }
       ],
       "groups": [
-        "/engineering/devops"
+        "/engineering/devops",
+        "/platform-admins"
       ]
     }
   ]

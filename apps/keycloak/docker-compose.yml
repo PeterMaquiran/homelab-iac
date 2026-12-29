@@ -11,7 +11,8 @@ services:
       test: ["CMD", "pg_isready", "-q", "-h", "127.0.0.1"]
       interval: 5s
       retries: 10
-    networks: [keycloak_net]
+    networks: 
+      - keycloak_net
 
   keycloak:
     image: quay.io/keycloak/keycloak:26.0

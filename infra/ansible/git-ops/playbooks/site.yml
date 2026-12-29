@@ -8,4 +8,4 @@
     - role: gitea_identity
     - role: gitea_repos
     - role: gitea_access
-    - role: komodo_integration
+    # - role: komodo_integration
