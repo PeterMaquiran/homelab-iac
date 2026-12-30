@@ -8,7 +8,7 @@ services:
     ports:
       - "127.0.0.1:443:443"
     volumes:
-      - ${HOST_DIR:-.}/certs:/etc/nginx/ssl:ro
+      - nginx_ssl:/etc/nginx/ssl:ro
     networks:
       wireguard:
         ipv4_address: "${NGINX_WG_IP:-172.32.0.20}"
@@ -18,6 +18,10 @@ services:
       komodo:
       keycloak:
       observability_net:
+
+volumes:
+  nginx_ssl:
+    name: nginx_ssl
 
 networks:
   wireguard:

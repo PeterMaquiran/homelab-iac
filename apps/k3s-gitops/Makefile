@@ -5,16 +5,20 @@ OS           := $(shell uname -s)
 ifeq ($(LOCAL),1)
 ENV          := $(if $(filter Darwin,$(OS)),local-k3d,local)
 endif
-INV     := inventories/$(ENV)/hosts.yml
-PLAY     = cd ansible && ansible-playbook -i $(INV) $(BECOME_FLAGS)
-NODE     = cd ansible && ansible -i $(INV) k3s_server -b $(BECOME_FLAGS)
-KC      := /usr/local/bin/k3s kubectl
+
+INV      := inventories/$(ENV)/hosts.yml
+PLAY      = cd ansible && ansible-playbook -i $(INV) $(BECOME_FLAGS)
+NODE      = cd ansible && ansible -i $(INV) k3s_server -b $(BECOME_FLAGS)
+KC       := /usr/local/bin/k3s kubectl
+CA_FILE  := $(abspath /tmp/nginx-ca.crt)
+CA_VOLUME ?= nginx_ssl
 
 -include .env.local
-export
+CA       ?= $(CA_FILE)
+export CA GITEA_USER GITEA_TOKEN VAULT_TOKEN
 
 .DEFAULT_GOAL := help
-.PHONY: help ping k3s bootstrap vault seed up status sync ui password snapshot check down
+.PHONY: help ping ca-export ca-clean k3s bootstrap vault seed up status sync ui password snapshot check down
 
 help: ## Show targets
 	@grep -E '^[a-z0-9-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n",$$1,$$2}'
@@ -25,23 +29,31 @@ ping: ## Test connection + sudo
 check: ## Ansible syntax check
 	$(PLAY) --syntax-check playbooks/k3d.yml playbooks/k3s.yml playbooks/bootstrap.yml playbooks/vault.yml playbooks/seed.yml
 
-k3s: ## Install/upgrade the cluster
+ca-export: ## Export nginx_ssl CA to $(CA_FILE)
+	@mkdir -p "$(dir $(CA_FILE))"
+	@docker run --rm -v "$(CA_VOLUME):/ssl:ro" alpine:3.22 cat /ssl/ca.crt > "$(CA_FILE)"
+	@test -s "$(CA_FILE)"
+
+ca-clean: ## Remove exported CA file
+	@rm -f "$(CA_FILE)"
+
+k3s: ca-export ## Install/upgrade the cluster
 ifeq ($(ENV),local-k3d)
 	$(PLAY) playbooks/k3d.yml
 else
 	$(PLAY) playbooks/k3s.yml
 endif
 
-bootstrap: ## Install Argo CD and the root app (needs GITEA_USER, GITEA_TOKEN)
+bootstrap: ca-export ## Install Argo CD and the root app (needs GITEA_USER, GITEA_TOKEN)
 	$(PLAY) playbooks/bootstrap.yml
 
-vault: ## Connect Vault to the cluster (needs VAULT_TOKEN)
+vault: ca-export ## Connect Vault to the cluster (needs VAULT_TOKEN)
 	$(PLAY) playbooks/vault.yml
 
 seed: ## Write demo registry credentials to Vault (prompts)
 	$(PLAY) playbooks/seed.yml
 
-up: k3s bootstrap vault ## Full baseline
+up: ca-export k3s bootstrap vault ## Full baseline
 
 ifeq ($(ENV),local-k3d)
 KC  := kubectl --context k3d-homelab

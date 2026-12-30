@@ -2,15 +2,22 @@
   hosts: localhost
   connection: local
   gather_facts: false
+  vars:
+    vault_seed_token: "{{ lookup('env', 'VAULT_SEED_TOKEN') }}"
   vars_prompt:
     - {name: reg_user, prompt: Gitea user with package read, private: false}
     - {name: reg_token, prompt: Gitea token (read:package)}
   tasks:
+    - name: Require seed token
+      ansible.builtin.assert:
+        that: vault_seed_token | length > 0
+        fail_msg: Set VAULT_SEED_TOKEN in .env.local
+
     - name: Write to Vault
       ansible.builtin.uri:
         url: "{{ vault_addr }}/v1/k8s/data/apps/demo/registry"
         method: POST
-        headers: {X-Vault-Token: "{{ lookup('env', 'VAULT_TOKEN') }}"}
+        headers: {X-Vault-Token: "{{ vault_seed_token }}"}
         body_format: json
         body: {data: {username: "{{ reg_user }}", token: "{{ reg_token }}"}}
         ca_path: "{{ ca_file }}"

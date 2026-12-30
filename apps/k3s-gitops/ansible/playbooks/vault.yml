@@ -1,11 +1,13 @@
 - name: Configure Vault for the cluster
   hosts: k3s_server
   become: true
+  vars:
+    vault_bootstrap_token: "{{ lookup('env', 'VAULT_BOOTSTRAP_TOKEN') }}"
   tasks:
-    - name: Require token
+    - name: Require bootstrap token
       ansible.builtin.assert:
-        that: vault_token | length > 0
-        fail_msg: Set VAULT_TOKEN in .env.local
+        that: vault_bootstrap_token | length > 0
+        fail_msg: Set VAULT_BOOTSTRAP_TOKEN in .env.local
 
     - name: Identity used by External Secrets
       ansible.builtin.command: "{{ kubectl }} apply -f -"
@@ -27,23 +29,36 @@
 
     - name: Enable auth/k3s and the k8s KV v2 mount
       ansible.builtin.command:
-        argv: "{{ vault_exec + item }}"
+        argv: >-
+          {{
+            vault_exec[:3]
+            + ['-e', 'VAULT_TOKEN=' ~ vault_bootstrap_token]
+            + vault_exec[3:]
+            + item
+          }}
       register: mount
       changed_when: mount.rc == 0
       failed_when: mount.rc != 0 and 'already in use' not in mount.stderr
       delegate_to: localhost
       become: false
+      no_log: true
       loop:
         - [auth, enable, -path=k3s, kubernetes]
         - [secrets, enable, -path=k8s, kv-v2]
 
     - name: Write auth config, policy and role
       ansible.builtin.command:
-        argv: "{{ vault_exec + item.args }}"
+        argv: >-
+          {{
+            vault_exec[:3]
+            + ['-e', 'VAULT_TOKEN=' ~ vault_bootstrap_token]
+            + vault_exec[3:]
+            + item.args
+          }}
         stdin: "{{ item.input }}"
-      environment: {VAULT_TOKEN: "{{ vault_token }}"}
       delegate_to: localhost
       become: false
+      no_log: true
       loop:
         - args: [write, auth/k3s/config, "-"]
           input: >-

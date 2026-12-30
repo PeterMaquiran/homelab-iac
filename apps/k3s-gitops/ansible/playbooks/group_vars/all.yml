@@ -8,7 +8,7 @@ k8s_api_url: "https://{{ node_ip }}:6443"      # where Vault finds the cluster
 extra_sans: []
 vault_container: vault                         # CHANGE if `docker ps` shows another name
 vault_cacert_in_container: /vault/certs/ca.crt
-vault_exec:                                    # same pattern as `docker exec -i ... vault`
+vault_exec:                                    # token-free; caller supplies VAULT_TOKEN
   - docker
   - exec
   - -i
@@ -16,8 +16,6 @@ vault_exec:                                    # same pattern as `docker exec -i
   - VAULT_ADDR=https://127.0.0.1:8200
   - -e
   - "VAULT_CACERT={{ vault_cacert_in_container }}"
-  - -e
-  - "VAULT_TOKEN={{ vault_token }}"
   - "{{ vault_container }}"
   - vault
 kubectl: /usr/local/bin/k3s kubectl
@@ -27,3 +25,6 @@ vault_addr: "https://{{ vault_host }}:8200"
 ca_file: "{{ lookup('env', 'CA') }}"   # CHANGE: CA on your Mac
 vault_token: "{{ lookup('env', 'VAULT_TOKEN') }}"
 gitops_repo: "https://{{ gitea_host }}/homelab/k3s-gitops.git"
+ca_file: "{{ lookup('env', 'CA') }}"
+vault_bootstrap_token: "{{ lookup('env', 'VAULT_BOOTSTRAP_TOKEN') }}"
+vault_seed_token: "{{ lookup('env', 'VAULT_SEED_TOKEN') }}"
