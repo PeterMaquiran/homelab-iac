@@ -1,7 +1,7 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
-.PHONY: help certs up down logs status seal-token init purge
+.PHONY: help certs up down logs status seal-token init k3s-token purge token
 
 help:
 	@grep -E '^[a-zA-Z0-9_-]+:.*?##' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -32,3 +32,5 @@ purge: ## remove vault containers and volumes (DESTRUCTIVE)
 	@rm -rf certs
 	@rm -rf _vault_data
 
+k3s-token: ## prompt for role (bootstrap|seed) and root token, then mint a Vault token
+	@bash scripts/k3s/token.sh

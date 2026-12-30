@@ -1,0 +1,37 @@
+name: release
+on:
+  push:
+    branches: [main]
+concurrency: release
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      REGISTRY: gitea.test.lan
+      IMAGE: gitea.test.lan/homelab/demo
+      GIT_SSL_CAINFO: /tmp/ca.crt
+      CI_USER: ${{ secrets.CI_USER }}
+      CI_TOKEN: ${{ secrets.CI_TOKEN }}
+    steps:
+      - name: Checkout
+        run: |
+          echo "${{ secrets.CA_CERT_B64 }}" | base64 -d > "$GIT_SSL_CAINFO"
+          git config --global credential.helper '!f() { echo "username=$CI_USER"; echo "password=$CI_TOKEN"; }; f'
+          git clone "https://$REGISTRY/${{ gitea.repository }}.git" src
+          git -C src checkout "${{ gitea.sha }}"
+      - name: Build and push
+        run: |
+          echo "$CI_TOKEN" | docker login "$REGISTRY" -u "$CI_USER" --password-stdin
+          TAG=$(echo "${{ gitea.sha }}" | cut -c1-12)
+          docker build -t "$IMAGE:$TAG" src
+          docker push "$IMAGE:$TAG"
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+      - name: Update GitOps repo
+        run: |
+          git clone --depth 1 "https://$REGISTRY/homelab/k3s-gitops.git" ops
+          cd ops
+          sed -i "s/newTag: .*/newTag: \"$TAG\"/" gitops/workloads/demo/kustomization.yaml
+          git config user.name ci && git config user.email ci@homelab.local
+          git diff --quiet && exit 0
+          git commit -am "deploy(demo): $TAG"
+          git pull --rebase && git push

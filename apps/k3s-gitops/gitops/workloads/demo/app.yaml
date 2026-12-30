@@ -1,0 +1,61 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: demo
+  labels:
+    vault-access: "true"
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata: {name: registry}
+spec:
+  refreshInterval: 1h
+  secretStoreRef: {kind: ClusterSecretStore, name: vault}
+  target:
+    name: registry
+    template:
+      type: kubernetes.io/dockerconfigjson
+      data:
+        .dockerconfigjson: |
+          {"auths":{"gitea.test.lan":{"username":"{{ .username }}","password":"{{ .token }}"}}}
+  data:
+    - secretKey: username
+      remoteRef: {key: apps/demo/registry, property: username}
+    - secretKey: token
+      remoteRef: {key: apps/demo/registry, property: token}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: demo}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: demo}}
+  template:
+    metadata: {labels: {app: demo}}
+    spec:
+      automountServiceAccountToken: false
+      imagePullSecrets: [{name: registry}]
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: demo
+          image: gitea.test.lan/homelab/demo
+          ports: [{containerPort: 8080}]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          readinessProbe: {httpGet: {path: /, port: 8080}}
+          livenessProbe: {httpGet: {path: /, port: 8080}}
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {memory: 64Mi}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: demo}
+spec:
+  selector: {app: demo}
+  ports: [{port: 80, targetPort: 8080}]

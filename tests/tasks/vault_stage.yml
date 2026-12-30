@@ -54,7 +54,7 @@
     timeout: 120
     responses:
       "Press ENTER once saved": ""
-      "Revoke the root token now": "Y"
+      "Revoke the root token now": "N"
       "Press ENTER to clear the screen": ""
   register: vault_init
   no_log: true

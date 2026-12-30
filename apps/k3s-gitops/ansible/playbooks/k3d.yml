@@ -1,0 +1,87 @@
+- name: k3s in Docker on macOS (k3d)
+  hosts: k3s_server
+  gather_facts: false
+  vars:
+    cluster: homelab
+    work: "{{ lookup('env', 'HOME') }}/.config/homelab-k3s"
+  tasks:
+    - name: Check tools
+      ansible.builtin.command: "{{ item }}"
+      loop: [docker info, k3d version, kubectl version --client]
+      changed_when: false
+
+    - name: Find the Mac's address as seen from containers
+      ansible.builtin.command: docker run --rm alpine:3.22 getent ahostsv4 host.docker.internal
+      register: mac
+      changed_when: false
+
+    - name: Create work directory
+      ansible.builtin.file: {path: "{{ work }}", state: directory, mode: "0700"}
+
+    - name: Registry trust for containerd
+      ansible.builtin.copy:
+        dest: "{{ work }}/registries.yaml"
+        mode: "0600"
+        content: |
+          configs:
+            "{{ gitea_host }}":
+              tls:
+                ca_file: /etc/rancher/k3s/homelab-ca.crt
+
+    - name: Look for the cluster
+      ansible.builtin.command: "k3d cluster list {{ cluster }}"
+      register: found
+      changed_when: false
+      failed_when: false
+
+    - name: Create cluster
+      when: found.rc != 0
+      ansible.builtin.command:
+        argv:
+          - k3d
+          - cluster
+          - create
+          - "{{ cluster }}"
+          - "--image=rancher/k3s:{{ k3s_version | replace('+', '-') }}"
+          - "--api-port=0.0.0.0:6443"
+          - "--servers-memory=4g"
+          - "--volume={{ ca_file }}:/etc/rancher/k3s/homelab-ca.crt@server:0"
+          - "--registry-config={{ work }}/registries.yaml"
+          - "--host-alias={{ mac.stdout.split() | first }}:{{ gitea_host }},{{ vault_host }}"
+          - "--k3s-arg=--disable=traefik@server:0"
+          - "--k3s-arg=--disable=servicelb@server:0"
+          - "--k3s-arg=--secrets-encryption@server:0"
+          - "--k3s-arg=--tls-san=host.docker.internal@server:0"
+
+    - name: Start cluster
+      when: found.rc == 0
+      ansible.builtin.command: "k3d cluster start {{ cluster }}"
+
+    - name: Let pods resolve Gitea and Vault
+      ansible.builtin.command: "{{ kubectl }} apply -f -"
+      args:
+        stdin: "{{ manifest | to_json }}"
+      vars:
+        ip: "{{ mac.stdout.split() | first }}"
+        manifest:
+          apiVersion: v1
+          kind: ConfigMap
+          metadata: {name: coredns-custom, namespace: kube-system}
+          data:
+            homelab.server: |
+              {{ gitea_host }}:53 {
+                hosts {
+                  {{ ip }} {{ gitea_host }}
+                }
+              }
+              {{ vault_host }}:53 {
+                hosts {
+                  {{ ip }} {{ vault_host }}
+                }
+              }
+      register: dns
+      changed_when: "'unchanged' not in dns.stdout"
+
+    - name: Reload CoreDNS
+      ansible.builtin.command: "{{ kubectl }} -n kube-system rollout restart deployment coredns"
+      when: dns is changed

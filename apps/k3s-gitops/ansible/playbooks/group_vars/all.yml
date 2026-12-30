@@ -1,0 +1,29 @@
+# Pinned versions: upgrade by editing, then `make k3s` / `make bootstrap`
+k3s_version: v1.36.8+k3s1
+argocd_version: v3.6.7
+
+node_ip: "{{ ansible_host }}"
+lan_ip: "{{ node_ip }}"                        # where the node finds Gitea and Vault
+k8s_api_url: "https://{{ node_ip }}:6443"      # where Vault finds the cluster
+extra_sans: []
+vault_container: vault                         # CHANGE if `docker ps` shows another name
+vault_cacert_in_container: /vault/certs/ca.crt
+vault_exec:                                    # same pattern as `docker exec -i ... vault`
+  - docker
+  - exec
+  - -i
+  - -e
+  - VAULT_ADDR=https://127.0.0.1:8200
+  - -e
+  - "VAULT_CACERT={{ vault_cacert_in_container }}"
+  - -e
+  - "VAULT_TOKEN={{ vault_token }}"
+  - "{{ vault_container }}"
+  - vault
+kubectl: /usr/local/bin/k3s kubectl
+gitea_host: gitea.test.lan
+vault_host: vault.test.lan            # CHANGE: must be in the Vault TLS cert SAN
+vault_addr: "https://{{ vault_host }}:8200"
+ca_file: "{{ lookup('env', 'CA') }}"   # CHANGE: CA on your Mac
+vault_token: "{{ lookup('env', 'VAULT_TOKEN') }}"
+gitops_repo: "https://{{ gitea_host }}/homelab/k3s-gitops.git"

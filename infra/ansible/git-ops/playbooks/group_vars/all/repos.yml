@@ -20,6 +20,8 @@ repo_list:
       on_pull: { command: ./scripts/pull.sh }
   - name: komodo
     description: "Komodo automation and deployment stack"
+  - name: k3s-gitops
+    description: "k3s-gitops automation and deployment stack"
   - name: nginx
     description: "Reverse proxy, TLS certificates, and Cloudflare Tunnel setup"
     komodo:

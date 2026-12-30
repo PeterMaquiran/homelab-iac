@@ -17,7 +17,7 @@ gitea_organizations:
         permission: "write"
         can_create_org_repo: true
         includes_all_repositories: true
-        members: ["infra-admin"]
+        members: []
         units: # by default it has the 4 units
           - "repo.code"
           - "repo.issues"

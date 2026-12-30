@@ -1,0 +1,108 @@
+- name: Configure Vault for the cluster
+  hosts: k3s_server
+  become: true
+  tasks:
+    - name: Require token
+      ansible.builtin.assert:
+        that: vault_token | length > 0
+        fail_msg: Set VAULT_TOKEN in .env.local
+
+    - name: Identity used by External Secrets
+      ansible.builtin.command: "{{ kubectl }} apply -f -"
+      args:
+        stdin: "{{ item | to_json }}"
+      loop:
+        - {apiVersion: v1, kind: Namespace, metadata: {name: external-secrets}}
+        - {apiVersion: v1, kind: ServiceAccount, metadata: {name: eso-vault, namespace: external-secrets}}
+        - apiVersion: rbac.authorization.k8s.io/v1
+          kind: ClusterRoleBinding
+          metadata: {name: eso-vault-tokenreview}
+          roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: "system:auth-delegator"}
+          subjects: [{kind: ServiceAccount, name: eso-vault, namespace: external-secrets}]
+
+    - name: Read cluster CA
+      ansible.builtin.command: "{{ kubectl }} -n kube-system get configmap kube-root-ca.crt -o json"
+      register: k8s_ca
+      changed_when: false
+
+    - name: Enable auth/k3s and the k8s KV v2 mount
+      ansible.builtin.command:
+        argv: "{{ vault_exec + item }}"
+      register: mount
+      changed_when: mount.rc == 0
+      failed_when: mount.rc != 0 and 'already in use' not in mount.stderr
+      delegate_to: localhost
+      become: false
+      loop:
+        - [auth, enable, -path=k3s, kubernetes]
+        - [secrets, enable, -path=k8s, kv-v2]
+
+    - name: Write auth config, policy and role
+      ansible.builtin.command:
+        argv: "{{ vault_exec + item.args }}"
+        stdin: "{{ item.input }}"
+      environment: {VAULT_TOKEN: "{{ vault_token }}"}
+      delegate_to: localhost
+      become: false
+      loop:
+        - args: [write, auth/k3s/config, "-"]
+          input: >-
+            {{ {'kubernetes_host': k8s_api_url,
+                'kubernetes_ca_cert': (k8s_ca.stdout | from_json).data['ca.crt'],
+                'disable_local_ca_jwt': true} | to_json }}
+        - args: [policy, write, k3s-eso, "-"]
+          input: 'path "k8s/data/apps/*" { capabilities = ["read"] }'
+        - args: [write, auth/k3s/role/eso, "-"]
+          input: >-
+            {{ {'bound_service_account_names': ['eso-vault'],
+                'bound_service_account_namespaces': ['external-secrets'],
+                'audience': 'vault',
+                'token_policies': ['k3s-eso'],
+                'token_ttl': '1h'} | to_json }}
+
+    - name: Wait for External Secrets (installed by Argo CD)
+      ansible.builtin.command: "{{ kubectl }} -n external-secrets rollout status deployment/external-secrets-webhook --timeout=20s"
+      register: eso
+      until: eso.rc == 0
+      retries: 20
+      delay: 15
+      changed_when: false
+
+    - name: Vault CA for External Secrets
+      ansible.builtin.command: "{{ kubectl }} apply -f -"
+      args:
+        stdin: "{{ manifest | to_json }}"
+      vars:
+        manifest:
+          apiVersion: v1
+          kind: ConfigMap
+          metadata: {name: vault-ca, namespace: external-secrets}
+          data: {ca.crt: "{{ lookup('file', ca_file) }}"}
+
+    - name: ClusterSecretStore
+      ansible.builtin.command: "{{ kubectl }} apply -f -"
+      args:
+        stdin: "{{ manifest | to_json }}"
+      vars:
+        manifest:
+          apiVersion: external-secrets.io/v1
+          kind: ClusterSecretStore
+          metadata: {name: vault}
+          spec:
+            conditions:
+              - namespaceSelector:
+                  matchLabels: {vault-access: "true"}
+            provider:
+              vault:
+                server: "{{ vault_addr }}"
+                path: k8s
+                version: v2
+                caProvider: {type: ConfigMap, name: vault-ca, namespace: external-secrets, key: ca.crt}
+                auth:
+                  kubernetes:
+                    mountPath: k3s
+                    role: eso
+                    serviceAccountRef:
+                      name: eso-vault
+                      namespace: external-secrets
+                      audiences: [vault, "https://kubernetes.default.svc.cluster.local"]

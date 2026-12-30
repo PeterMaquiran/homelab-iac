@@ -1,0 +1,63 @@
+- name: Bootstrap GitOps
+  hosts: k3s_server
+  become: true
+  vars:
+    gitea_user: "{{ lookup('env', 'GITEA_USER') }}"
+    gitea_token: "{{ lookup('env', 'GITEA_TOKEN') }}"
+  tasks:
+    - name: Require credentials
+      ansible.builtin.assert:
+        that: [gitea_user | length > 0, gitea_token | length > 0]
+        fail_msg: Set GITEA_USER and GITEA_TOKEN in .env.local
+
+    - name: Create namespace
+      ansible.builtin.command: "{{ kubectl }} apply -f -"
+      args:
+        stdin: '{"apiVersion":"v1","kind":"Namespace","metadata":{"name":"argocd"}}'
+
+    - name: Install Argo CD
+      ansible.builtin.command: >
+        {{ kubectl }} apply -n argocd --server-side --force-conflicts
+        -f https://raw.githubusercontent.com/argoproj/argo-cd/{{ argocd_version }}/manifests/install.yaml
+
+    - name: Trust the Gitea CA in Argo CD
+      ansible.builtin.command: "{{ kubectl }} apply --server-side --force-conflicts -f -"
+      args:
+        stdin: "{{ manifest | to_json }}"
+      vars:
+        manifest:
+          apiVersion: v1
+          kind: ConfigMap
+          metadata:
+            name: argocd-tls-certs-cm
+            namespace: argocd
+            labels: {app.kubernetes.io/part-of: argocd}
+          data: "{{ {gitea_host: lookup('file', ca_file)} }}"
+
+    - name: Repository credentials
+      ansible.builtin.command: "{{ kubectl }} apply -f -"
+      args:
+        stdin: "{{ manifest | to_json }}"
+      no_log: true
+      vars:
+        manifest:
+          apiVersion: v1
+          kind: Secret
+          metadata:
+            name: gitops-repo
+            namespace: argocd
+            labels: {argocd.argoproj.io/secret-type: repository}
+          stringData:
+            type: git
+            url: "{{ gitops_repo }}"
+            username: "{{ gitea_user }}"
+            password: "{{ gitea_token }}"
+
+    - name: Wait for Argo CD
+      ansible.builtin.command: "{{ kubectl }} -n argocd rollout status deployment/argocd-server --timeout=300s"
+      changed_when: false
+
+    - name: Apply the root application
+      ansible.builtin.command: "{{ kubectl }} apply -f -"
+      args:
+        stdin: "{{ lookup('file', playbook_dir + '/../../gitops/root.yaml') }}"

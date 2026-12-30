@@ -1,0 +1,14 @@
+cluster-init: true            # embedded etcd: snapshots, can grow to 3 servers
+secrets-encryption: true
+write-kubeconfig-mode: "0600"
+node-ip: {{ node_ip }}
+tls-san:
+  - {{ node_ip }}
+{% for san in extra_sans %}
+  - {{ san }}
+{% endfor %}
+disable:                      # keeps ports 80/443 free for your existing nginx
+  - traefik
+  - servicelb
+etcd-snapshot-schedule-cron: "0 */6 * * *"
+etcd-snapshot-retention: 20
