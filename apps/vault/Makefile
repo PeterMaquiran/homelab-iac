@@ -1,9 +1,9 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
-.PHONY: help certs up down logs status seal-token init k3s-token purge token
+.PHONY: help certs up down logs status seal-token init root-token k3s-token purge token
 
-help:
+help: ## show available targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?##' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
 
 certs: ## generate Vault CA, server, and agent certs
@@ -26,6 +26,9 @@ status: ## check vault init & seal state
 
 init: ## one-time vault initialization
 	@bash scripts/init-vault.sh
+
+root-token: ## prompt for recovery keys and print a new temporary root token
+	@bash scripts/gen-root-token.sh
 
 purge: ## remove vault containers and volumes (DESTRUCTIVE)
 	docker compose down -v
