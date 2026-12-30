@@ -1,0 +1,71 @@
+name: backup
+
+services:
+  # Private restic repository server. Never published to the host by default;
+  # only the backup container (and anything else on the `store` network) can reach it.
+  rest-server:
+    image: restic/rest-server:0.14.0
+    container_name: rest-server
+    restart: unless-stopped
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -e
+        set -a
+        . /run/secrets/.env
+        set +a
+        create_user "$$RESTIC_REST_USERNAME" "$$RESTIC_REST_PASSWORD"
+        exec /entrypoint.sh
+    environment:
+      OPTIONS: "--private-repos --prometheus ${REST_EXTRA_OPTIONS:-}"
+    volumes:
+      - restic-repo:/data
+      - vault_render_backup:/run/vault-env:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -S -qO /dev/null http://127.0.0.1:8000/ 2>&1 | grep -q 'HTTP/'"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    security_opt: ["no-new-privileges:true"]
+    networks: [store]
+
+  backup:
+    build: .
+    container_name: resticprofile
+    hostname: vps # keep stable: restic groups snapshots by host
+    restart: unless-stopped
+    depends_on:
+      rest-server:
+        condition: service_healthy
+    environment:
+      TZ: Africa/Luanda
+      BACKUP_ENV_FILE: /run/vault-env/.env
+    volumes:
+      - vault_render_backup:/run/vault-env:ro
+      - ./profiles.yaml:/resticprofile/profiles.yaml:ro
+      # - ./restore:/restore # restores land here, never on live data
+      - restic-cache:/cache
+      # rw on purpose: sqlite .backup needs the -shm file next to a live WAL db
+      - gitea_data:/src/gitea:rw
+    healthcheck:
+      test: ["CMD-SHELL", "pidof crond >/dev/null"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    security_opt: ["no-new-privileges:true"]
+    networks: [store]
+
+volumes:
+  restic-repo:
+  restic-cache:
+  gitea_data:
+    external: true
+    name: gitea_data
+  vault_render_backup:
+    external: true
+    name: vault_render_backup
+
+networks:
+  store:

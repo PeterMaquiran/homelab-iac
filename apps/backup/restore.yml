@@ -1,0 +1,10 @@
+services:
+  gitea:
+    container: gitea
+    volume: gitea_data
+    restore_dir: ./restore/gitea
+    db_snapshot_rel: bp/gitea/gitea.db
+    uid: 1000
+    gid: 1000
+    stop_timeout: 30
+    health_cmd: "wget -qO- http://127.0.0.1:3000/api/healthz >/dev/null"

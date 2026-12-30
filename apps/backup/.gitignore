@@ -1,0 +1,4 @@
+restore
+.secrets
+.env
+script.sh

@@ -1,0 +1,59 @@
+version: "1"
+
+global:
+  scheduler: crond
+  priority: low
+  restic-lock-retry-after: 1m
+  restic-stale-lock-age: 1h
+
+default:
+  # Repo path must equal the rest-server username (--private-repos).
+  # Credentials come from RESTIC_REST_USERNAME / RESTIC_REST_PASSWORD in the env.
+  repository: "rest:http://rest-server:8000/{{ .Env.RESTIC_REST_USERNAME }}/"
+  initialize: true # first run creates the repo, no manual `restic init`
+  cache-dir: /cache
+  backup:
+    exclude-caches: true
+    schedule-lock-wait: 1h
+  retention:
+    after-backup: true
+    keep-daily: 7
+    keep-weekly: 4
+    keep-monthly: 6
+    keep-yearly: 1
+    prune: true
+
+gitea:
+  inherit: default
+  backup:
+    # Inline on purpose: no script file to mount, and any failing step aborts the backup.
+    run-before:
+      - test -s /src/gitea/gitea/gitea.db # fail loudly if the volume is missing/empty (sqlite would create a blank db)
+      - mkdir -p /bp/gitea
+      - find /bp/gitea -mindepth 1 -delete
+      - sqlite3 /src/gitea/gitea/gitea.db ".timeout 10000" ".backup '/bp/gitea/gitea.db'"
+      - sh -c "sqlite3 /bp/gitea/gitea.db 'PRAGMA integrity_check;' | grep -qx ok"
+    run-finally: find /bp/gitea -mindepth 1 -delete
+    source:
+      - /bp/gitea # consistent db copy
+      - /src/gitea # repos, conf/app.ini (holds SECRET_KEY), lfs, packages, ssh keys
+    exclude:
+      - /src/gitea/gitea/gitea.db* # live db: replaced by the snapshot above
+      - /src/gitea/gitea/indexers # rebuildable
+      - /src/gitea/gitea/queues
+      - /src/gitea/gitea/sessions
+      - /src/gitea/gitea/log
+      - /src/gitea/gitea/tmp
+    tag: [gitea]
+    schedule: "02:00"
+  check:
+    read-data-subset: 5%
+    schedule: "Sun 04:00"
+    schedule-lock-wait: 1h
+  restore:
+    target: /restore/gitea
+
+backup_net:
+  vault:
+    external: true
+    name: backup_net
