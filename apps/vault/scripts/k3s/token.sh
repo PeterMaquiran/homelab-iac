@@ -39,6 +39,7 @@ EOF
     TTL="${TTL:-24h}"
     POLICY_NAME="k3s-seed"
     POLICY_HCL=$(cat <<'EOF'
+path "sys/mounts/k8s" { capabilities = ["read"] }
 path "k8s/data/apps/*" { capabilities = ["create", "read", "update"] }
 path "k8s/metadata/apps/*" { capabilities = ["read", "list"] }
 EOF

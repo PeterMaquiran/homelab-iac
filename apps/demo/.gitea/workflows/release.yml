@@ -1,0 +1,89 @@
+name: release
+on:
+  push:
+    branches: [main]
+concurrency: release
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      REGISTRY: gitea.test.lan
+      IMAGE: gitea.test.lan/homelab/demo
+      GIT_SSL_CAINFO: /tmp/ca.crt
+      CI_USER: ${{ secrets.CI_USER }}
+      CI_TOKEN: ${{ secrets.CI_TOKEN }}
+
+    steps:
+      - name: Verify nginx reachability
+        env:
+          CA_CERT_B64: ${{ secrets.CA_CERT_B64 }}
+        run: |
+          set -euo pipefail
+          ca_file="$(mktemp)"
+          trap 'rm -f "$ca_file"' EXIT
+          printf '%s' "$CA_CERT_B64" | base64 -d > "$ca_file"
+
+          getent hosts gitea.test.lan || true
+          curl -sS --cacert "$ca_file" --resolve "gitea.test.lan:443:172.33.0.16" -I https://gitea.test.lan/
+
+      - name: Checkout
+        env:
+          CA_CERT_B64: ${{ secrets.CA_CERT_B64 }}
+          CI_USER: ${{ secrets.CI_USER }}
+          CI_TOKEN: ${{ secrets.CI_TOKEN }}
+          GIT_TRACE: "1"
+          GIT_CURL_VERBOSE: "1"
+        run: |
+          set -euo pipefail
+
+          echo "==> [1/5] Decode lab CA"
+          printf '%s' "$CA_CERT_B64" | base64 -d > "$GIT_SSL_CAINFO"
+          chmod 0600 "$GIT_SSL_CAINFO"
+          openssl x509 -in "$GIT_SSL_CAINFO" -noout -subject -issuer -dates
+
+          echo "==> [2/5] Verify DNS & host mapping"
+          getent ahosts "$REGISTRY" || true
+          grep -E 'test\.lan|vpn\.lan' /etc/hosts || true
+
+          echo "==> [3/5] Check credentials presence (masked)"
+          echo "CI_USER='${CI_USER:-<EMPTY>}' CI_TOKEN_LEN=${#CI_TOKEN}"
+          test -n "$CI_USER" && test -n "$CI_TOKEN"
+
+          echo "==> [4/5] Probe Gitea API auth & headers"
+          curl -sS -i --cacert "$GIT_SSL_CAINFO" -u "$CI_USER:$CI_TOKEN" \
+            "https://$REGISTRY/api/v1/user" | head -n 20
+
+          echo "==> [5/5] Clone repo with trace"
+          git config --global --unset-all credential.helper || true
+          git config --global credential.helper '!f() { echo "username=$CI_USER"; echo "password=$CI_TOKEN"; }; f'
+          git clone --progress "https://$REGISTRY/${{ gitea.repository }}.git" src
+          git -C src checkout "${{ gitea.sha }}"
+          
+      - name: Install Docker CLI
+        run: |
+          set -euo pipefail
+          if ! command -v docker >/dev/null 2>&1; then
+            apt-get update
+            DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends docker-cli ca-certificates
+          fi
+            docker --version
+
+      - name: Build and push
+        run: |
+          set -euo pipefail
+          echo "$CI_TOKEN" | docker login "$REGISTRY" -u "$CI_USER" --password-stdin
+          TAG=$(echo "${{ gitea.sha }}" | cut -c1-12)
+          docker build -t "$IMAGE:$TAG" src
+          docker push "$IMAGE:$TAG"
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+
+      - name: Update GitOps repo
+        run: |
+          set -euo pipefail
+          git clone --depth 1 "https://$REGISTRY/homelab/k3s-gitops.git" ops
+          cd ops
+          sed -i "s/newTag: .*/newTag: \"$TAG\"/" gitops/workloads/demo/kustomization.yaml
+          git config user.name ci && git config user.email ci@homelab.local
+          git diff --quiet && exit 0
+          git commit -am "deploy(demo): $TAG"
+          git pull --rebase && git push

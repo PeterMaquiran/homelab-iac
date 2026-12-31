@@ -15,7 +15,7 @@ CA_VOLUME ?= nginx_ssl
 
 -include .env.local
 CA       ?= $(CA_FILE)
-export CA GITEA_USER GITEA_TOKEN VAULT_TOKEN
+export CA GITEA_USER GITEA_TOKEN VAULT_TOKEN VAULT_SEED_TOKEN VAULT_BOOTSTRAP_TOKEN
 
 .DEFAULT_GOAL := help
 .PHONY: help ping ca-export ca-clean k3s bootstrap vault seed up status sync ui password snapshot check down
@@ -91,3 +91,10 @@ endif
 
 down: ## Stop the Mac cluster (LOCAL=1)
 	k3d cluster stop homelab
+
+
+down: ## Stop the Mac cluster
+	k3d cluster stop $(CLUSTER)
+
+destroy: ## Delete the Mac cluster
+	k3d cluster delete $(CLUSTER)

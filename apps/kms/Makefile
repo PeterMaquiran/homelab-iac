@@ -69,6 +69,9 @@ init: ## ONE-TIME: asks auto-unseal, prints keys + root token once, never stored
 seal-token: ## print current transit seal token from /kms-token/token
 	@docker exec vault-kms sh -c 'cat /kms-token/token 2>/dev/null || echo "missing"'
 
+unseal: ## unseal vault-kms interactively (keys not stored)
+	@bash ./scripts/unseal-kms.sh
+
 down:
 	@$(COMPOSE) down
 

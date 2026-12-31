@@ -22,6 +22,8 @@ repo_list:
     description: "Komodo automation and deployment stack"
   - name: k3s-gitops
     description: "k3s-gitops automation and deployment stack"
+  - name: demo
+    description: "demo k3s test"
   - name: nginx
     description: "Reverse proxy, TLS certificates, and Cloudflare Tunnel setup"
     komodo:

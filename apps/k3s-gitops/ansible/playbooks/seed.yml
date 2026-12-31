@@ -3,22 +3,39 @@
   connection: local
   gather_facts: false
   vars:
+    vault_container: "{{ lookup('env', 'VAULT_CONTAINER') | default('vault', true) }}"
+    vault_addr: "{{ lookup('env', 'VAULT_ADDR') | default('https://127.0.0.1:8200', true) }}"
+    vault_cacert: "{{ lookup('env', 'VAULT_CACERT') | default('/vault/certs/ca.crt', true) }}"
     vault_seed_token: "{{ lookup('env', 'VAULT_SEED_TOKEN') }}"
   vars_prompt:
-    - {name: reg_user, prompt: Gitea user with package read, private: false}
-    - {name: reg_token, prompt: Gitea token (read:package)}
+    - name: reg_user
+      prompt: Gitea user with package read
+      private: false
+    - name: reg_token
+      prompt: Gitea token (read:package)
+      private: true
   tasks:
     - name: Require seed token
       ansible.builtin.assert:
         that: vault_seed_token | length > 0
-        fail_msg: Set VAULT_SEED_TOKEN in .env.local
+        fail_msg: Set VAULT_SEED_TOKEN in .env.local and export it (or source it before running make seed)
 
     - name: Write to Vault
-      ansible.builtin.uri:
-        url: "{{ vault_addr }}/v1/k8s/data/apps/demo/registry"
-        method: POST
-        headers: {X-Vault-Token: "{{ vault_seed_token }}"}
-        body_format: json
-        body: {data: {username: "{{ reg_user }}", token: "{{ reg_token }}"}}
-        ca_path: "{{ ca_file }}"
-      no_log: true
+      ansible.builtin.command:
+        argv:
+          - docker
+          - exec
+          - -i
+          - -e
+          - "VAULT_ADDR={{ vault_addr }}"
+          - -e
+          - "VAULT_CACERT={{ vault_cacert }}"
+          - -e
+          - "VAULT_TOKEN={{ vault_seed_token }}"
+          - "{{ vault_container }}"
+          - vault
+          - write
+          - k8s/data/apps/demo/registry
+          - "-"
+        stdin: "{{ {'data': {'username': reg_user, 'token': reg_token}} | to_json }}"
+      no_log: false

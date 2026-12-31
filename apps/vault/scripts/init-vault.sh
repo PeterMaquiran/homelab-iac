@@ -57,6 +57,7 @@ for _ in $(seq 1 30); do
 done
 
 vx secrets list 2>/dev/null | grep -q '^secret/' || vx secrets enable -path=secret -version=2 kv
+vx secrets list 2>/dev/null | grep -q '^k8s/'    || vx secrets enable -path=k8s -version=2 kv
 vx auth list 2>/dev/null | grep -q '^cert/' || vx auth enable cert
 
 echo "sync-cert-auth $SCRIPT_DIR"

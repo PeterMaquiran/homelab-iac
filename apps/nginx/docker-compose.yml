@@ -14,6 +14,7 @@ services:
         ipv4_address: "${NGINX_WG_IP:-172.32.0.20}"
       nginx:
       gitea:
+        ipv4_address: 172.33.0.16
       vault:
       komodo:
       keycloak:
